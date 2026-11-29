@@ -1,0 +1,74 @@
+package com.campus.football.mapper;
+
+import org.apache.ibatis.annotations.*;
+
+import java.util.List;
+import java.util.Map;
+
+public interface AuthMapper {
+
+    @Select("SELECT a.id, a.account_no, a.user_name, a.phone, a.password_hash, a.default_role, a.org_id, "
+            + "a.account_status, r.role_code, r.role_id, r.scope_type, r.scope_id "
+            + "FROM d01_account a LEFT JOIN d02_user_role r ON r.user_id = a.id "
+            + "WHERE a.account_no = #{accountNo} LIMIT 1")
+    Map<String, Object> findByAccountNo(@Param("accountNo") String accountNo);
+
+    @Select("SELECT DISTINCT menu_code FROM d03_permission WHERE role_code = #{roleCode} ORDER BY menu_code")
+    List<String> menuCodes(@Param("roleCode") String roleCode);
+
+    @Select("SELECT id, account_no, user_name, phone, default_role, org_id, account_status, last_login_time "
+            + "FROM d01_account WHERE id = #{id}")
+    Map<String, Object> profile(@Param("id") long id);
+
+    @Update("UPDATE d01_account SET last_login_time = NOW() WHERE id = #{id}")
+    int touchLogin(@Param("id") long id);
+
+    /* ===== 注册与找回密码（P1 账号登录与身份权限校验） ===== */
+
+    @Select("SELECT COUNT(*) FROM d01_account WHERE account_no = #{accountNo}")
+    int countByAccountNo(@Param("accountNo") String accountNo);
+
+    @Select("SELECT COUNT(*) FROM d01_account WHERE phone = #{phone}")
+    int countByPhone(@Param("phone") String phone);
+
+    /** 注册：只写入基础账号字段，角色一律由服务端固定为学生球员，不接受客户端指定 */
+    @Insert("INSERT INTO d01_account (account_no, user_name, phone, password_hash, default_role, org_id, account_status) "
+            + "VALUES (#{accountNo}, #{userName}, #{phone}, #{passwordHash}, 5, #{orgId}, 1)")
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insertAccount(Map<String, Object> row);
+
+    @Insert("INSERT INTO d02_user_role (user_id, role_id, role_code, scope_type, scope_id) "
+            + "VALUES (#{userId}, 5, 'STUDENT', 4, #{userId})")
+    int insertStudentRole(@Param("userId") long userId);
+
+    @Select("SELECT id, account_no, user_name, phone FROM d01_account "
+            + "WHERE account_no = #{accountNo} AND phone = #{phone} LIMIT 1")
+    Map<String, Object> findByAccountAndPhone(@Param("accountNo") String accountNo, @Param("phone") String phone);
+
+    @Update("UPDATE d01_account SET password_hash = #{hash}, update_time = NOW() WHERE id = #{id}")
+    int updatePassword(@Param("id") long id, @Param("hash") String hash);
+
+    /* ===== 学校端开通角色（M01 账号与身份：教练/裁判/管理员须由学校端开通） ===== */
+
+    @Select("SELECT id, account_no, user_name, default_role FROM d01_account WHERE account_no = #{accountNo} LIMIT 1")
+    Map<String, Object> findIdByAccountNo(@Param("accountNo") String accountNo);
+
+    @Update("UPDATE d01_account SET default_role = #{roleId}, update_time = NOW() WHERE id = #{userId}")
+    int updateDefaultRole(@Param("userId") long userId, @Param("roleId") int roleId);
+
+    /** 学院负责人的归属学院写入账号表，供 collegeScope() 数据范围过滤使用 */
+    @Update("UPDATE d01_account SET org_id = #{orgId}, update_time = NOW() WHERE id = #{userId}")
+    int updateOrgId(@Param("userId") long userId, @Param("orgId") Long orgId);
+
+    @Delete("DELETE FROM d02_user_role WHERE user_id = #{userId}")
+    int deleteUserRoles(@Param("userId") long userId);
+
+    @Insert("INSERT INTO d02_user_role (user_id, role_id, role_code, scope_type, scope_id) "
+            + "VALUES (#{userId}, #{roleId}, #{roleCode}, #{scopeType}, #{scopeId})")
+    int insertRole(@Param("userId") long userId, @Param("roleId") int roleId,
+                   @Param("roleCode") String roleCode, @Param("scopeType") int scopeType,
+                   @Param("scopeId") long scopeId);
+
+    @Select("SELECT COUNT(*) FROM d02_user_role WHERE role_code = 'SCHOOL' AND user_id <> #{userId}")
+    int countOtherSchoolAdmins(@Param("userId") long userId);
+}

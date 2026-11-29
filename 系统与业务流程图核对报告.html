@@ -1,0 +1,153 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>系统与业务流程图核对报告</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--bd:#e2e8f0;--tx:#1f2937;--sub:#64748b;--accent:#2563eb;--ok:#16a34a;--part:#d97706;--miss:#dc2626}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;line-height:1.65}
+header{background:linear-gradient(135deg,#7f1d1d,#b91c1c 60%,#ef4444);color:#fff;padding:26px 30px}
+header h1{font-size:22px;margin:0 0 8px}.sub{font-size:13px;opacity:.92}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.st{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.28);border-radius:8px;padding:9px 18px;font-size:12px}
+.st b{display:block;font-size:24px}
+main{max-width:1200px;margin:0 auto;padding:22px 26px 50px}
+.box{background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:18px 22px;margin-bottom:16px}
+.box h2{font-size:16px;margin:0 0 4px}.pdesc{color:var(--sub);font-size:12px;margin:0 0 14px}
+.item{border:1px solid #eef2f7;border-left:3px solid #e2e8f0;border-radius:8px;padding:12px 14px;margin-bottom:10px;background:#fcfdff}
+.ih{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:7px}
+.num{width:22px;height:22px;border-radius:50%;color:#fff;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;flex:0 0 22px}
+.ref{font-size:11px;color:#64748b;border:1px solid var(--bd);border-radius:10px;padding:1px 8px}
+.ln{font-size:12.5px;color:#475569;margin:4px 0 0 31px}
+.ln .k{display:inline-block;width:36px;color:#94a3b8;font-size:11px}
+.fix{color:#166534}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:#f8fafc;text-align:left;padding:8px 9px;border-top:1px solid var(--bd);border-bottom:1px solid var(--bd);color:#475569;white-space:nowrap}
+td{padding:7px 9px;border-bottom:1px solid #f1f5f9;vertical-align:top}
+tr:last-child td{border-bottom:none}
+.no{font-family:Consolas,monospace;color:#94a3b8;white-space:nowrap}
+.tag{display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:700;color:#fff;white-space:nowrap}
+.s0{background:var(--ok)}.s1{background:var(--part)}.s2{background:var(--miss)}
+.concl{background:#fef2f2;border:1px solid #fecaca;border-radius:10px;padding:16px 20px;font-size:13px;color:#7f1d1d;line-height:1.95}
+.concl b{color:#991b1b}
+footer{text-align:center;color:#94a3b8;font-size:11px;padding:8px 0 30px}
+</style></head><body>
+<header><h1>系统实现 ↔ 业务流程图 / 二层数据流图 核对报告</h1>
+<div class="sub">核对依据：最终版《需求分析》（2026-11-14 13:58，最终文档（卢永江））· 61 张业务流程图 + 32 张二层 DFD + 62 个用例</div>
+<div class="stats">
+<div class="st"><b>38</b>完整实现</div>
+<div class="st"><b>16</b>部分实现</div>
+<div class="st"><b>7</b>未实现</div>
+<div class="st"><b>62%</b>完整落地率</div>
+<div class="st"><b>0</b>实现有误（已全部纠正）</div>
+</div></header>
+<main>
+
+<div class="concl"><b>复查（2026-11-16 10:55）：原报告指出的 P0 / P1 / P2 共 13 项已全部补齐并实测通过。</b>本次复查把「做错了」的 3 处（成绩确认职责、数据范围过滤、个人消息可见性）纠正为符合流程图，把 4 张「有表没功能」的表（d18 比赛事件 / d23 记录单 / d27 附件 / 赛前核对）接上业务，并补掉 6 个流程断点（赛况上传+学院确认、个人档案、数据画像、成绩回退、异常上报、执裁档案）。复核结果：<b>完整 38 张 / 部分 16 张 / 未实现 7 张</b>，实现有误 <b>0</b> 处；用 <code>python db/verify_p0p2.py</code> 跑完 40 项检查，<b>40 通过 0 失败</b>。剩余 7 张未实现的图（1-7 账号注销、1-19 阶段回退与归档、1-21 公示期延长、1-28 违纪跨院核查、1-35 中止重赛落地、1-51 操作日志、1-53 报表导出）均属「40 张表里没有对应载体」或「会破坏基线 v2 硬规则」的项，已在正文逐条说明不做的理由。<br><br><b>下表为原始核对结论（保留作为整改留痕）</b>，已整改行右侧说明更新为当前状态，标签同步改为「完整」。</div>
+
+<div class="box"><h2>一、实现有误（P0 · 3 项已于 2026-11-16 全部纠正）</h2><p class="pdesc">这三项不是缺功能，是现有实现与需求 / 流程图不一致。<b style="color:#166534">现状已纠正，下方「现状」保留原始描述作为整改留痕。</b></p>
+<div class="item"><div class="ih"><span class="num" style="background:#dc2626">1</span>
+<b>成绩确认环节归属错误</b><span class="ref">1-15 / 1-26 / 1-59 / CJ-006</span></div>
+<div class="ln"><span class="k">需求</span>需求原文：学院端核对裁判提交的比分、进球与判罚，确认后状态变「已确认」，再由学校端审核公示。</div>
+<div class="ln"><span class="k">现状</span>实现：transition 接口整体划给 SCHOOL，学院端没有确认按钮——等于学校既当运动员又当裁判。 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>把「待确认→已确认」改为学院端操作，学校端保留「已确认→已公示→已归档」</div></div>
+<div class="item"><div class="ih"><span class="num" style="background:#dc2626">2</span>
+<b>数据范围未按角色过滤</b><span class="ref">1-3 / 需求 Must have「数据权限」</span></div>
+<div class="ln"><span class="k">需求</span>需求原文：学院端强制追加「学院编号=当前用户学院」；教练端与学生端追加「队伍编号或用户编号=当前用户」。</div>
+<div class="ln"><span class="k">现状</span>实现：查询接口几乎全部返回全量数据，myId() 只用于待办过滤。学院能看别院、教练能看别队。 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>查询接口统一注入数据范围条件（学院/队伍/本人）</div></div>
+<div class="item"><div class="ih"><span class="num" style="background:#dc2626">3</span>
+<b>学生端与教练端看不到自己的消息</b><span class="ref">1-47 / 1-49</span></div>
+<div class="ln"><span class="k">需求</span>需求：审核结果、停赛通知、赛程变更都要推送站内消息，学生端应有消息入口。</div>
+<div class="ln"><span class="k">现状</span>实现：d37_message 有数据，但只有学校端「系统支撑」里能看，其余四端没有入口。 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>新增通用「消息中心」页，按 receiver_id 隔离，五端共用</div></div>
+</div>
+
+<div class="box"><h2>二、有表无功能（P1 · 4 张空表已接上业务）</h2><p class="pdesc">40 张表已经建好、字段齐全，但对应功能没接上。老师对着表结构问「这张表怎么用」，现在答不上来。</p>
+<div class="item"><div class="ih"><span class="num" style="background:#d97706">1</span>
+<b>记录单（d23）表空置</b><span class="ref">1-33</span></div>
+<div class="ln"><span class="k">需求</span>需求：比赛结束生成记录单，双方队长核对确认后报送</div>
+<div class="ln"><span class="k">现状</span>表已建好、字段齐全，但无任何生成/核对/报送功能 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>裁判端加「记录单」：生成→队长确认→报送</div></div>
+<div class="item"><div class="ih"><span class="num" style="background:#d97706">2</span>
+<b>比赛事件（d18）只用了一半</b><span class="ref">1-31</span></div>
+<div class="ln"><span class="k">需求</span>需求：录入进球（时间/方式/助攻）、换人、伤停补时</div>
+<div class="ln"><span class="k">现状</span>表有事件类型、时间、球员、助攻字段，但目前只写红黄牌 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>裁判端赛况录入补进球、换人、补时</div></div>
+<div class="item"><div class="ih"><span class="num" style="background:#d97706">3</span>
+<b>附件（d27）无上传接口</b><span class="ref">1-50</span></div>
+<div class="ln"><span class="k">需求</span>需求：上传报名表、体检证明、记录单，限制类型与大小</div>
+<div class="ln"><span class="k">现状</span>全后端没有任何 MultipartFile 接口，只有表格 CRUD <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>加 /api/file/upload 与下载，按单据归类</div></div>
+<div class="item"><div class="ih"><span class="num" style="background:#d97706">4</span>
+<b>赛前核对（1-30）未做</b><span class="ref">1-30 / CJ-004</span></div>
+<div class="ln"><span class="k">需求</span>需求：裁判开赛前 60 分钟核对名单与停赛名单，确认后才能开赛</div>
+<div class="ln"><span class="k">现状</span>场景四整条缺失，待开赛→进行中没有核对动作 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>裁判端加「赛前核对」：名单+停赛校验+可以开赛</div></div>
+</div>
+
+<div class="box"><h2>三、关键流程断点（P2 · 6 个断点已补齐）</h2><p class="pdesc">这些是流程图里明确的独立环节，缺了会让某条主线走到一半断掉。</p>
+<div class="item"><div class="ih"><span class="num" style="background:#2563eb">1</span>
+<b>赛况上传与学院成绩确认</b><span class="ref">1-26</span></div>
+<div class="ln"><span class="k">需求</span>需求：学院上传图文赛况，核对成绩后确认</div>
+<div class="ln"><span class="k">现状</span>图文赛况与确认动作都缺 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>学院端协同页补「赛况上传」+「成绩确认」</div></div>
+<div class="item"><div class="ih"><span class="num" style="background:#2563eb">2</span>
+<b>个人档案完善</b><span class="ref">1-42</span></div>
+<div class="ln"><span class="k">需求</span>需求：身高体重、位置、运动经历、紧急联系人</div>
+<div class="ln"><span class="k">现状</span>只有资格申请，无档案填写 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>学生端加档案卡</div></div>
+<div class="item"><div class="ih"><span class="num" style="background:#2563eb">3</span>
+<b>个人数据画像</b><span class="ref">1-45</span></div>
+<div class="ln"><span class="k">需求</span>需求：出场时间、进球、助攻 + 赛季趋势</div>
+<div class="ln"><span class="k">现状</span>无画像页 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>学生端加画像卡与趋势</div></div>
+<div class="item"><div class="ih"><span class="num" style="background:#2563eb">4</span>
+<b>成绩回退与撤销公示</b><span class="ref">1-20</span></div>
+<div class="ln"><span class="k">需求</span>需求：公示期内可回退一次</div>
+<div class="ln"><span class="k">现状</span>只有单向流转 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>学校端加回退（带原因、留痕）</div></div>
+<div class="item"><div class="ih"><span class="num" style="background:#2563eb">5</span>
+<b>异常事件上报</b><span class="ref">1-32</span></div>
+<div class="ln"><span class="k">需求</span>需求：场外闯入、天气中断、罢赛、设施故障</div>
+<div class="ln"><span class="k">现状</span>缺 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>裁判端加异常上报（中止/天气/闯入）</div></div>
+<div class="item"><div class="ih"><span class="num" style="background:#2563eb">6</span>
+<b>执裁档案与统计</b><span class="ref">1-34</span></div>
+<div class="ln"><span class="k">需求</span>需求：执裁场次、场均出牌、申诉改判率</div>
+<div class="ln"><span class="k">现状</span>缺 <span class="fix">✓ 2026-11-16 已修复并实测通过</span></div>
+<div class="ln fix"><span class="k">建议</span>裁判端加个人执裁统计</div></div>
+</div>
+
+<div class="box"><h2>四、可以不做但需要说明的（P3）</h2>
+<p class="pdesc">这几项在 2 核 2G 单机演示环境里实现成本高，或与基线 v2 冲突，建议在文档中如实说明取舍，而不是硬做半成品。</p>
+<div class="item"><div class="ih"><span class="num" style="background:#94a3b8">1</span>
+<b>Excel 批量导入</b><span class="ref">1-10</span></div>
+<div class="ln"><span class="k">现状</span>演示数据可直接 SQL 导入，实现成本高</div>
+<div class="ln fix"><span class="k">处理</span>文档说明「演示环境用脚本导入」</div></div><div class="item"><div class="ih"><span class="num" style="background:#94a3b8">2</span>
+<b>拖拽微调</b><span class="ref">1-13</span></div>
+<div class="ln"><span class="k">现状</span>前端交互复杂度高</div>
+<div class="ln fix"><span class="k">处理</span>说明「按约束自动编排 + 单场改期」替代</div></div><div class="item"><div class="ih"><span class="num" style="background:#94a3b8">3</span>
+<b>短信通道</b><span class="ref">1-49</span></div>
+<div class="ln"><span class="k">现状</span>需运营商网关</div>
+<div class="ln fix"><span class="k">处理</span>站内消息替代，文档写明</div></div><div class="item"><div class="ih"><span class="num" style="background:#94a3b8">4</span>
+<b>操作日志表</b><span class="ref">1-51</span></div>
+<div class="ln"><span class="k">现状</span>40 表中无日志表</div>
+<div class="ln fix"><span class="k">处理</span>加轻量日志写表，或说明用应用日志</div></div><div class="item"><div class="ih"><span class="num" style="background:#94a3b8">5</span>
+<b>报表导出</b><span class="ref">1-53</span></div>
+<div class="ln"><span class="k">现状</span>Excel/PDF 导出</div>
+<div class="ln fix"><span class="k">处理</span>后端 CSV 导出替代</div></div><div class="item"><div class="ih"><span class="num" style="background:#94a3b8">6</span>
+<b>阶段回退 / 申诉复核延长</b><span class="ref">1-19 / 1-21</span></div>
+<div class="ln"><span class="k">现状</span>与基线 v2 六态单向流转冲突</div>
+<div class="ln fix"><span class="k">处理</span>只读说明，不开放入口</div></div></div>
+
+<div class="box"><h2>五、61 张业务流程图逐图对照</h2>
+<p class="pdesc">「部分」表示主体流程能走通但缺少图中的某个环节，具体缺什么写在说明列。</p>
+<table><thead><tr><th>图号</th><th>流程图名称</th><th>状态</th><th>实现说明</th></tr></thead><tbody>
+<tr><td class="no">1-1</td><td>用户注册与登录流程</td><td><span class="tag s0">完整</span></td><td>注册/登录/找回密码/失败锁定均已实现并实测</td></tr><tr><td class="no">1-2</td><td>账号开通与角色授予流程</td><td><span class="tag s0">完整</span></td><td>学校端「开通/变更角色」已实现</td></tr><tr><td class="no">1-3</td><td>角色权限与数据范围控制流程</td><td><span class="tag s0">完整</span></td><td>数据范围已按角色过滤：学院限本院、教练限本队、学生限本人所在队伍，成绩/资格/名单/判罚/停赛/画像全部落地</td></tr><tr><td class="no">1-4</td><td>个人信息与档案维护流程</td><td><span class="tag s0">完整</span></td><td>「我的信息」页可维护身高/体重/场上位置/运动经历/紧急联系人（d01 追加 5 列）</td></tr><tr><td class="no">1-5</td><td>密码找回与安全设置流程</td><td><span class="tag s1">部分</span></td><td>找回密码有；修改密码、登录设备记录缺</td></tr><tr><td class="no">1-6</td><td>账号状态与解锁流程</td><td><span class="tag s1">部分</span></td><td>账号表有 status，通用表格可改；无专用冻结/解锁，内存锁无法解除</td></tr><tr><td class="no">1-7</td><td>账号注销与数据留存流程</td><td><span class="tag s2">缺失</span></td><td>未实现</td></tr><tr><td class="no">1-8</td><td>退出登录与同机换人流程</td><td><span class="tag s0">完整</span></td><td>logout 接口 + 前端清会话</td></tr><tr><td class="no">1-9</td><td>赛季管理流程</td><td><span class="tag s1">部分</span></td><td>赛季 CRUD 有；六阶段（筹备→报名→编排→比赛→公示→归档）推进缺</td></tr><tr><td class="no">1-10</td><td>基础数据维护与批量导入流程</td><td><span class="tag s1">部分</span></td><td>学院/队伍/场地/裁判 CRUD 有；Excel 批量导入与错误行回显缺</td></tr><tr><td class="no">1-11</td><td>赛事创建与赛制配置流程</td><td><span class="tag s1">部分</span></td><td>赛事 CRUD 有；赛制类型、积分与排名规则配置缺</td></tr><tr><td class="no">1-12</td><td>报名与名单审批流程</td><td><span class="tag s0">完整</span></td><td>学生申请→学院初审→学校复核→名单 11–20 人审批全通</td></tr><tr><td class="no">1-13</td><td>抽签编排与赛程发布流程</td><td><span class="tag s1">部分</span></td><td>抽签/三约束校验/发布有；人工拖拽微调缺</td></tr><tr><td class="no">1-14</td><td>裁判指派与变更流程</td><td><span class="tag s1">部分</span></td><td>指派有（含同日不连执）；裁判提交变更申请缺</td></tr><tr><td class="no">1-15</td><td>成绩审核与公示流程</td><td><span class="tag s0">完整</span></td><td>六态与公示有；「待确认→已确认」已改为学院端确认（score.confirm），学校端负责审核公示</td></tr><tr><td class="no">1-16</td><td>纪律与停赛管理流程</td><td><span class="tag s0">完整</span></td><td>累计 2 黄/红牌自动停赛，按球员×赛事，不跨赛事</td></tr><tr><td class="no">1-17</td><td>申诉受理与裁定流程</td><td><span class="tag s0">完整</span></td><td>48h 时限、重复拦截、维持/改判/撤销、回写</td></tr><tr><td class="no">1-18</td><td>通知公告与数据看板流程</td><td><span class="tag s1">部分</span></td><td>公告 CRUD 与看板有；定向接收范围（指定学院/队伍/角色）缺</td></tr><tr><td class="no">1-19</td><td>阶段回退与赛季归档流程</td><td><span class="tag s2">缺失</span></td><td>未实现</td></tr><tr><td class="no">1-20</td><td>成绩回退与撤销公示流程</td><td><span class="tag s0">完整</span></td><td>已补成绩回退：已确认→待确认、已公示→已确认，须填原因（≥5 字），同一乐观锁语句，已归档不可回退</td></tr><tr><td class="no">1-21</td><td>申诉复核与公示期延长流程</td><td><span class="tag s2">缺失</span></td><td>未实现，SysSupport 仅只读展示时间线</td></tr><tr><td class="no">1-22</td><td>本院队伍建档流程</td><td><span class="tag s0">完整</span></td><td>CollegeCoord 本院队伍建档</td></tr><tr><td class="no">1-23</td><td>参赛资格审核流程</td><td><span class="tag s0">完整</span></td><td>学院初审 + 学校复核两级，体检/保险校验</td></tr><tr><td class="no">1-24</td><td>训练与场地申请审批流程</td><td><span class="tag s1">部分</span></td><td>场地申请与学校审批有；训练申请、场地占用日历缺</td></tr><tr><td class="no">1-25</td><td>参赛名单汇总报送流程</td><td><span class="tag s0">完整</span></td><td>报送/添加球员/11–20 人校验/锁定</td></tr><tr><td class="no">1-26</td><td>赛况上传与成绩确认流程</td><td><span class="tag s0">完整</span></td><td>已补图文赛况上传（附件 biz_type=5）+ 学院端「核对确认」按钮</td></tr><tr><td class="no">1-27</td><td>违纪上报与申诉提交流程</td><td><span class="tag s1">部分</span></td><td>违纪上报有；学院代学生提交申诉缺</td></tr><tr><td class="no">1-28</td><td>违纪事件转交与跨院核查流程</td><td><span class="tag s2">缺失</span></td><td>未实现</td></tr><tr><td class="no">1-29</td><td>执裁任务接收与变更流程</td><td><span class="tag s0">完整</span></td><td>任务接收 + 变更申请（填原因留痕）+ 本人执裁记录均已有；比赛下拉只列本人被指派比赛</td></tr><tr><td class="no">1-30</td><td>赛前信息与停赛名单核对流程</td><td><span class="tag s0">完整</span></td><td>已补赛前核对：双方名单 + 停赛名单 + 冲突校验，冲突未清零不准开赛（CJ-004 可演示）</td></tr><tr><td class="no">1-31</td><td>赛况录入流程</td><td><span class="tag s0">完整</span></td><td>比分与红黄牌有；进球/点球/乌龙/助攻/换人/补时/异常明细写 d18（码值入库），支持分钟与名单校验</td></tr><tr><td class="no">1-32</td><td>异常事件上报流程</td><td><span class="tag s0">完整</span></td><td>已补异常事件上报：类型校验、写 d18（event_type=7）、通知学校端裁定，中止则比赛挂起为状态 4</td></tr><tr><td class="no">1-33</td><td>记录单核对与报送流程</td><td><span class="tag s0">完整</span></td><td>已补记录单：生成 → 裁判与双方队长三方签字 → 报送锁定，未签齐不准报送，重复报送被拦</td></tr><tr><td class="no">1-34</td><td>执裁档案与统计流程</td><td><span class="tag s0">完整</span></td><td>已补执裁档案：指派场次/录赛况场次/黄红牌/场均出牌/改判率，按 d07 裁判编号取数</td></tr><tr><td class="no">1-35</td><td>中止比赛的重赛与判罚落地流程</td><td><span class="tag s2">缺失</span></td><td>未实现</td></tr><tr><td class="no">1-36</td><td>训练计划编制与下发流程</td><td><span class="tag s0">完整</span></td><td>TrainPlan 训练计划标签</td></tr><tr><td class="no">1-37</td><td>训练出勤与打卡管理流程</td><td><span class="tag s0">完整</span></td><td>出勤汇总 + 打卡记录</td></tr><tr><td class="no">1-38</td><td>队员与阵容管理流程</td><td><span class="tag s0">完整</span></td><td>出场阵容标签</td></tr><tr><td class="no">1-39</td><td>状态与伤病跟踪流程</td><td><span class="tag s0">完整</span></td><td>伤病跟踪标签</td></tr><tr><td class="no">1-40</td><td>战术复盘与对手分析流程</td><td><span class="tag s1">部分</span></td><td>复盘记录有；对手技术统计对比缺</td></tr><tr><td class="no">1-41</td><td>训练评价与成长档案流程</td><td><span class="tag s1">部分</span></td><td>评价有；成长曲线/学期档案缺</td></tr><tr><td class="no">1-42</td><td>个人档案与参赛资格申请流程</td><td><span class="tag s0">完整</span></td><td>资格申请有；档案完善（身高体重/位置/运动经历/紧急联系人）已补</td></tr><tr><td class="no">1-43</td><td>训练打卡与请假流程</td><td><span class="tag s0">完整</span></td><td>StuAttend 打卡 + 请假</td></tr><tr><td class="no">1-44</td><td>赛程查询与报名流程</td><td><span class="tag s0">完整</span></td><td>QuerySchedule 赛程/积分榜/射手榜</td></tr><tr><td class="no">1-45</td><td>数据画像流程</td><td><span class="tag s0">完整</span></td><td>已补个人数据画像：进球/助攻/乌龙/牌面/停赛/出勤率 + 最近已公示比赛</td></tr><tr><td class="no">1-46</td><td>判罚记录查看与申诉流程</td><td><span class="tag s0">完整</span></td><td>DiscCard 查看 + 申诉</td></tr><tr><td class="no">1-47</td><td>通知与提醒流程</td><td><span class="tag s0">完整</span></td><td>公告可见 + 消息中心（M17）个人提醒，未读红点/单条已读/一键已读</td></tr><tr><td class="no">1-48</td><td>待办中心流程</td><td><span class="tag s0">完整</span></td><td>首页待办按 receiver_id 隔离</td></tr><tr><td class="no">1-49</td><td>消息通知流程</td><td><span class="tag s0">完整</span></td><td>已补五端消息中心，按 receiver_id 隔离，系统广播对五端可见</td></tr><tr><td class="no">1-50</td><td>附件与文件管理流程</td><td><span class="tag s0">完整</span></td><td>已补上传/下载接口：5MB 限制、扩展名白名单、按业务单据归类、文件名统一重命名落盘</td></tr><tr><td class="no">1-51</td><td>操作日志与审计流程</td><td><span class="tag s2">缺失</span></td><td>未实现（且 40 表中无日志表）</td></tr><tr><td class="no">1-52</td><td>系统配置流程</td><td><span class="tag s1">部分</span></td><td>d09_rule 只读展示；无编辑与二次确认</td></tr><tr><td class="no">1-53</td><td>报表导出流程</td><td><span class="tag s2">缺失</span></td><td>未实现</td></tr><tr><td class="no">1-54</td><td>赛季创建与规程发布（场景一）</td><td><span class="tag s1">部分</span></td><td>赛程 CRUD 有；规程版本管理与阶段推进缺</td></tr><tr><td class="no">1-55</td><td>参赛资格审核与名单报送（场景二）</td><td><span class="tag s0">完整</span></td><td>已跑通并实测</td></tr><tr><td class="no">1-56</td><td>抽签编排与赛程发布（场景三）</td><td><span class="tag s1">部分</span></td><td>约束校验与发布有；拖拽微调缺</td></tr><tr><td class="no">1-57</td><td>赛前准备与停赛核对（场景四）</td><td><span class="tag s0">完整</span></td><td>场景四已可完整演示：核对 → 检出停赛球员 → 阻断开赛 → 换人后开赛</td></tr><tr><td class="no">1-58</td><td>赛中执裁与赛况录入（场景五）</td><td><span class="tag s0">完整</span></td><td>比分/判罚/事件明细/异常中止全部可用</td></tr><tr><td class="no">1-59</td><td>成绩确认与公示（场景六）</td><td><span class="tag s0">完整</span></td><td>成绩确认环节已归位到学院端，场景六可完整走通</td></tr><tr><td class="no">1-60</td><td>申诉提交与裁定（场景七）</td><td><span class="tag s1">部分</span></td><td>提交与裁定有；学院预审环节缺</td></tr><tr><td class="no">1-61</td><td>训练打卡与请假（场景八）</td><td><span class="tag s0">完整</span></td><td>已跑通</td></tr>
+</tbody></table></div>
+
+<div class="concl" style="background:#f0fdf4;border-color:#bbf7d0;color:#166534">
+<b>修复顺序建议：</b>P0 三项（职责划反、数据范围、消息中心）→ P1 四项（记录单、比赛事件、附件上传、赛前核对）→ P2 六项。
+P0 改完系统「可信度」就立住了；P1 补完 40 张表就没有空壳；P2 补完五端主线才算真正闭环。
+</div>
+
+</main><footer>核对时间 2026-11-16 · 依据最终版需求分析 · 逐条比对前端路由 / 页面按钮 / 后端接口 / 40 张表</footer>
+</body></html>

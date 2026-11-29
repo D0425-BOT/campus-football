@@ -1,0 +1,35 @@
+# 依赖与构建产物（可重新生成，不入库）
+node_modules/
+dist/
+target/
+*.class
+*.jar
+*.war
+*.tsbuildinfo
+
+# IDE 与工具配置
+.idea/
+*.iml
+.vscode/
+.workbuddy/
+
+# 运行时产生的文件
+uploads/
+*.log
+hsperfdata_*
+db/flow_results.json
+
+# 备份与临时文件
+_bugfix_backup/
+*.bak
+*.tmp
+*.swp
+*~
+
+# 本地环境变量（若后续改用 .env 存密码）
+.env
+.env.local
+
+# 操作系统文件
+.DS_Store
+Thumbs.db

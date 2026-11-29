@@ -1,0 +1,40 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>网页齐全性检查报告</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--bd:#e2e8f0;--tx:#1f2937;--sub:#64748b;--accent:#2563eb}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+header{background:#fff;border-bottom:1px solid var(--bd);padding:22px 26px}
+h1{font-size:21px;margin:0 0 6px}.sub{color:var(--sub);font-size:13px;line-height:1.8}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.st{background:#f8fafc;border:1px solid var(--bd);border-radius:8px;padding:9px 15px;font-size:12px;color:var(--sub)}
+.st b{display:block;font-size:21px;color:var(--accent)}
+main{max-width:1240px;margin:0 auto;padding:20px 26px 40px}
+.box{background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:16px 20px;margin-bottom:18px}
+.box h2{font-size:15px;margin:0 0 12px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:#f8fafc;text-align:left;padding:9px 10px;border-top:1px solid var(--bd);border-bottom:1px solid var(--bd);color:#475569;white-space:nowrap}
+td{padding:8px 10px;border-bottom:1px solid #f1f5f9;line-height:1.6}tr:last-child td{border-bottom:none}tr:hover td{background:#fafbff}
+.mono{font-family:Consolas,monospace;font-size:11px;color:#475569}.ok{color:#16a34a;font-weight:700}
+.ck{display:flex;gap:12px;padding:11px 0;border-bottom:1px solid #f1f5f9}.ck:last-child{border-bottom:none}
+.ic{font-size:16px;flex-shrink:0}.ck b{font-size:13px}.ck p{margin:3px 0 0;font-size:12px;color:var(--sub);line-height:1.8}
+.note{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:16px 20px}
+.note h2{font-size:15px;margin:0 0 8px;color:#92400e}.note p,.note li{font-size:12px;line-height:1.9;color:#78350f}
+.note ul{margin:6px 0 0;padding-left:20px;columns:2}
+.concl{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:14px 20px;font-size:13px;color:#166534;line-height:1.9}
+footer{text-align:center;color:#94a3b8;font-size:11px;padding:6px 0 30px}
+</style></head><body>
+<header><h1>网页齐全性检查报告</h1>
+<div class="sub">东大校园足球俱乐部联赛综合管理系统 · 2026-11-15 19:56 实测<br>
+检查范围：菜单 → 路由 → Vue 组件 → 页面实际渲染 → 后端接口，四层逐项核对；不是只看代码里写了没有。</div>
+<div class="stats"><div class="st"><b>18</b>页面文件</div><div class="st"><b>17</b>业务路由</div><div class="st"><b>39</b>五端菜单项</div><div class="st"><b>235</b>接口调用全 200</div><div class="st"><b>40</b>端×页面渲染</div><div class="st"><b>0</b>异常 / 白屏</div></div></header>
+<main>
+<div class="concl"><b>结论：网页已全部齐全。</b>18 个页面文件、17 条业务路由与 39 个五端菜单项三方一一对应，没有缺页、孤儿页、菜单点了打不开或跳回首页的情况；所有页面都能真实渲染出表格与数据，没有越级按钮。</div>
+<div class="box"><h2>一、页面清单（18 个）</h2>
+<table><thead><tr><th>页面</th><th>路径</th><th>可见端</th><th>对应 DFD 父处理</th><th>组件文件</th><th>状态</th></tr></thead><tbody><tr><td><b>登录页</b></td><td class=mono>/login</td><td>五端（未登录）</td><td class=mono>P1 账号登录</td><td class=mono>Login.vue</td><td class=ok>✅</td></tr><tr><td><b>待办首页</b></td><td class=mono>/home</td><td>五端</td><td class=mono>P15 / P18 / P22 / P28</td><td class=mono>Home.vue</td><td class=ok>✅</td></tr><tr><td><b>账号与权限</b></td><td class=mono>/base/account</td><td>学校端</td><td class=mono>P1 / P2</td><td class=mono>BaseAccount.vue</td><td class=ok>✅</td></tr><tr><td><b>赛季与基础数据</b></td><td class=mono>/base/season</td><td>学校端</td><td class=mono>P2</td><td class=mono>BaseSeason.vue</td><td class=ok>✅</td></tr><tr><td><b>报名与资格审核</b></td><td class=mono>/reg/apply</td><td>学校 / 学院 / 学生端</td><td class=mono>P3 / P10 / P23</td><td class=mono>RegApply.vue</td><td class=ok>✅</td></tr><tr><td><b>编排与赛程发布</b></td><td class=mono>/schedule/arrange</td><td>学校端</td><td class=mono>P4</td><td class=mono>SchArrange.vue</td><td class=ok>✅</td></tr><tr><td><b>执裁与赛况录入</b></td><td class=mono>/ref/task</td><td>裁判端</td><td class=mono>P16 / P17</td><td class=mono>RefTask.vue</td><td class=ok>✅</td></tr><tr><td><b>成绩审核与公示</b></td><td class=mono>/score/flow</td><td>学校端</td><td class=mono>P5</td><td class=mono>ScoreFlow.vue</td><td class=ok>✅</td></tr><tr><td><b>纪律停赛与申诉</b></td><td class=mono>/disc/card</td><td>学校 / 学生端</td><td class=mono>P7 / P27</td><td class=mono>DiscCard.vue</td><td class=ok>✅</td></tr><tr><td><b>训练与阵容</b></td><td class=mono>/train/plan</td><td>教练端</td><td class=mono>P19 / P21</td><td class=mono>TrainPlan.vue</td><td class=ok>✅</td></tr><tr><td><b>训练场地审批</b></td><td class=mono>/venue/approve</td><td>学校端</td><td class=mono>P6</td><td class=mono>VenueApprove.vue</td><td class=ok>✅</td></tr><tr><td><b>学院协同办理</b></td><td class=mono>/college/coord</td><td>学院端</td><td class=mono>P9 / P12 / P13 / P14</td><td class=mono>CollegeCoord.vue</td><td class=ok>✅</td></tr><tr><td><b>训练打卡与请假</b></td><td class=mono>/stu/attend</td><td>学生端</td><td class=mono>P26</td><td class=mono>StuAttend.vue</td><td class=ok>✅</td></tr><tr><td><b>我的信息</b></td><td class=mono>/my/profile</td><td>五端</td><td class=mono>P1 / P25</td><td class=mono>MyProfile.vue</td><td class=ok>✅</td></tr><tr><td><b>赛事查询与榜单</b></td><td class=mono>/query/schedule</td><td>五端</td><td class=mono>P11 / P20 / P24 / P25</td><td class=mono>QuerySchedule.vue</td><td class=ok>✅</td></tr><tr><td><b>数据看板</b></td><td class=mono>/dashboard</td><td>五端</td><td class=mono>P8</td><td class=mono>Dashboard.vue</td><td class=ok>✅</td></tr><tr><td><b>通知公告</b></td><td class=mono>/notice/list</td><td>五端</td><td class=mono>P8 / P28</td><td class=mono>NoticeList.vue</td><td class=ok>✅</td></tr><tr><td><b>通用数据表</b></td><td class=mono>/data/:table</td><td>按表写权限（直接访问）</td><td class=mono>辅助页面</td><td class=mono>DataTable.vue</td><td class=ok>✅</td></tr></tbody></table></div>
+<div class="box"><h2>二、七项实测检查</h2><div class='ck'><div class=ic>✅</div><div><b>页面文件与路由</b><p>18 个 Vue 文件 = 17 个路由页面 + 登录页；无未被引用的孤儿页面</p></div></div><div class='ck'><div class=ic>✅</div><div><b>菜单 ↔ 路由 ↔ 组件</b><p>五端 39 个菜单项，路径全部有对应路由与 Vue 文件；meta.roles 与菜单分配 0 冲突（不会出现点菜单被挡回首页）</p></div></div><div class='ck'><div class=ic>✅</div><div><b>后端接口</b><p>47 个页面依赖的 GET 路径 × 5 端 = 235 次调用，全部返回 200（另有 5 次 `/data/` 是源码字符串前缀，非真实接口，不计入）</p></div></div><div class='ck'><div class=ic>✅</div><div><b>页面实际渲染</b><p>无头浏览器渲染 40 个「端 × 页面」组合，0 白屏、0 跳回登录、0 被角色守卫误挡，每页都含预期标题与主体内容</p></div></div><div class='ck'><div class=ic>✅</div><div><b>标签与数据</b><p>11 个关键页面深度检查：标签全部齐全，表格均有数据行；学校端场地审批 2 行、学院协同 16 行、教练训练 21 行、报名 25 行、裁判 23 行</p></div></div><div class='ck'><div class=ic>✅</div><div><b>越级按钮</b><p>学校端报名页无初审 / 报送 / 资格申请；学院端无学校复核；学生端无审核按钮；学校端纪律页无录入判罚 / 提交申诉；教练端训练页可增删改</p></div></div><div class='ck'><div class=ic>✅</div><div><b>数据补缺</b><p>学生端「训练打卡与请假」原本按本人过滤后是空表，已补 2 条打卡 + 1 条请假样例，现渲染 3 行</p></div></div></div>
+<div class="note"><h2>三、诚实说明：首版未做完整交互的 10 张业务流程图</h2>
+<p>这些图对应的<strong>页面与数据都已存在或并入其它页面</strong>，但独立的完整交互流程尚未实现，不冒充已做全。答辩时可照此说明范围，详细对照见 <b>业务流程与系统功能对照表.html</b>。</p>
+<ul><li>1-5 密码找回与安全设置</li><li>1-7 账号注销与数据留存</li><li>1-19 阶段回退与赛季归档</li><li>1-21 申诉复核与公示期延长</li><li>1-28 违纪事件转交与跨院核查</li><li>1-35 中止比赛的重赛与判罚落地</li><li>1-45 数据画像（独立页面）</li><li>1-50 附件与文件管理（上传页）</li><li>1-51 操作日志与审计（独立页面）</li><li>1-52 系统配置（独立页面，规则参数已在 d09_rule 页）</li></ul>
+<p style="margin-top:10px">另：图 1-54 ~ 1-61 是跨端总流程，不是某个端的独立页面，已按泳道拆到各端对应功能中。</p></div>
+</main><footer>业务规则基线 v2 · 前后端分离 B/S · 后端 8080 / 前端 5173</footer>
+</body></html>

@@ -1,0 +1,142 @@
+<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>五端完整业务流程演示手册</title>
+<style>
+:root{--bg:#f6f7f9;--panel:#fff;--bd:#e2e8f0;--tx:#1f2937;--sub:#64748b;--accent:#2563eb;--ok:#16a34a;--block:#dc2626}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font-family:"Microsoft YaHei","PingFang SC",system-ui,sans-serif;line-height:1.6}
+header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;padding:26px 30px}
+header h1{font-size:23px;margin:0 0 8px}.sub{font-size:13px;opacity:.9}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.st{background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:9px 16px;font-size:12px}
+.st b{display:block;font-size:22px}
+main{max-width:1180px;margin:0 auto;padding:22px 26px 50px}
+.box{background:var(--panel);border:1px solid var(--bd);border-radius:10px;padding:18px 22px;margin-bottom:16px;box-shadow:0 1px 2px rgba(0,0,0,.03)}
+.box h2{font-size:16px;margin:0 0 4px}.pdesc{color:var(--sub);font-size:12px;margin:0 0 12px}
+.acc{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:2px 0 4px}
+.ac{border:1px solid var(--bd);border-radius:8px;padding:10px;text-align:center;font-size:12px}
+.ac b{display:block;font-size:14px;margin-bottom:4px}.ac .no{font-family:Consolas,monospace;color:var(--accent);font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:12px}
+th{background:#f8fafc;text-align:left;padding:8px 9px;border-top:1px solid var(--bd);border-bottom:1px solid var(--bd);color:#475569;white-space:nowrap}
+td{padding:7px 9px;border-bottom:1px solid #f1f5f9;vertical-align:top}tr:last-child td{border-bottom:none}
+.no{font-family:Consolas,monospace;color:#94a3b8}
+.tag{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;font-weight:700;color:#fff}
+.t-ok{background:var(--ok)}.t-block{background:var(--block)}
+.msg{color:#475569}.msg.b{color:var(--block)}
+.ph-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.ph-n{background:var(--accent);color:#fff;font-size:12px;font-weight:700;border-radius:6px;padding:2px 9px}
+.r-badge{font-size:11px;color:var(--sub);border:1px solid var(--bd);border-radius:10px;padding:1px 8px}
+.concl{background:#f0fdf4;border:1px solid #bbf7d0;border-radius:10px;padding:16px 20px;font-size:13px;color:#166534;line-height:1.9}
+.note{background:#fffbeb;border:1px solid #fde68a;border-radius:10px;padding:14px 20px;font-size:12px;color:#92400e;line-height:1.9}
+.note b{color:#78350f}
+.mono{font-family:Consolas,monospace;font-size:11px;color:#475569}
+footer{text-align:center;color:#94a3b8;font-size:11px;padding:8px 0 30px}
+</style></head><body>
+<header><h1>五端完整业务流程演示手册</h1>
+<div class="sub">东大校园足球俱乐部联赛综合管理系统 · 2026-11-15 实测　｜　五个测试账号 · 15 个阶段 · 40 步操作全部真实跑通</div>
+<div class="stats">
+<div class="st"><b>5</b>测试账号/端</div><div class="st"><b>15</b>业务阶段</div>
+<div class="st"><b>40</b>操作步骤</div><div class="st"><b>40/40</b>通过</div>
+<div class="st"><b>12</b>违规拦截演示</div></div></header>
+<main>
+<div class="box"><h2>一、五个测试账号</h2>
+<p class="pdesc">密码统一 <span class="mono">Football@2026</span>　·　登录地址 <span class="mono">http://localhost:5173</span>　·　一条主线依次换账号登录即可走完全流程</p>
+<div class="acc">
+<div class="ac"><b>学校端</b><span class="no">20260001</span></div>
+<div class="ac"><b>学院端</b><span class="no">20260002</span></div>
+<div class="ac"><b>裁判端</b><span class="no">20260003</span></div>
+<div class="ac"><b>教练端</b><span class="no">20260004</span></div>
+<div class="ac"><b>学生端</b><span class="no">20260005</span></div>
+</div></div>
+<div class="note"><b>怎么读这本手册：</b>每一步的「预期」是业务规则应得的结果；「真实返回」是 2026-11-15 用上述账号实际调用后端得到的结果。
+标 <span class="tag t-block">已拦下</span> 的步骤是<b>故意做违规操作</b>来验证规则真的生效——被拦下才是正确结果，不是 bug。
+全套流程可用项目根目录的 <span class="mono">验证完整流程.bat</span> 一键重跑（自动重置数据 → 跑 40 步 → 还原干净态）。</div>
+<div class="box"><h2>二、完整流程（15 阶段 / 40 步）</h2></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 1</span><h2>学生端 · 提交参赛资格申请</h2><span class="r-badge">学生端</span></div><p class="pdesc">P23　体检/保险材料须合规，违规直接拦下</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">01</td><td>资格申请-违规(体检不合格)</td><td>体检未过必须拦下</td><td class="msg b">资格申请被拦下：体检结论或保险有效期未通过，请补传 6 个月内材料</td><td><span class="tag t-block">已拦下</span></td></tr>
+<tr><td class="no">02</td><td>资格申请-正常提交</td><td>生成一条待初审申请</td><td class="msg">success　·　id=15</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 2</span><h2>学院端 · 资格初审</h2><span class="r-badge">学院端</span></div><p class="pdesc">P10　初审只能学院端做，学校端越级被拦</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">03</td><td>越级初审-违规(学校端)</td><td>初审只能学院端做</td><td class="msg b">越权操作被拦截：「学院资格初审」只能由 学院端 执行，当前登录的是 学校端。</td><td><span class="tag t-block">已拦下</span></td></tr>
+<tr><td class="no">04</td><td>学院初审通过</td><td>review_status→1</td><td class="msg">success</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 3</span><h2>学校端 · 资格复核</h2><span class="r-badge">学校端</span></div><p class="pdesc">P3　两级审核：学院初审通过后才可复核</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">05</td><td>复核-违规(未初审的id=4)</td><td>未初审不得越级复核</td><td class="msg b">复核被拦下：学院初审尚未通过，不能越级复核（两级审核：学院初审 → 学校复核）</td><td><span class="tag t-block">已拦下</span></td></tr>
+<tr><td class="no">06</td><td>学校复核通过</td><td>school_review_status→1，两级审核完成</td><td class="msg">success</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 4</span><h2>学院端 · 名单报送与添加球员</h2><span class="r-badge">学院端</span></div><p class="pdesc">P10　名单须 11–20 人（基线 v2）</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">07</td><td>报送名单-违规(team10仅10人)</td><td>不足11人必须拦下</td><td class="msg b">名单报送被拦下：当前 10 人，规则要求 11–20 人（基线 v2）。请先调整名单人数再报送</td><td><span class="tag t-block">已拦下</span></td></tr>
+<tr><td class="no">08</td><td>添加球员到team10(10→11人)</td><td></td><td class="msg">success　·　id=123</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">09</td><td>报送名单-正常(team10已满11人)</td><td>11-20人校验通过</td><td class="msg">success　·　id=8</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 5</span><h2>学校端 · 名单审批与锁定</h2><span class="r-badge">学校端</span></div><p class="pdesc">P3　审批通过即锁定，禁止再改</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">10</td><td>名单审批通过</td><td>锁定名单，禁止再改</td><td class="msg">success</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 6</span><h2>学校端 · 编排与裁判指派</h2><span class="r-badge">学校端</span></div><p class="pdesc">P4　三约束校验，冲突清零才能发布</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">11</td><td>编排校验-违规(同场地同时段冲突)</td><td>返回2条约束冲突=已检出</td><td class="msg">检出 2 条约束冲突</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">12</td><td>编排校验-正常(无冲突时段)</td><td>返回空冲突列表=通过</td><td class="msg">返回空冲突列表（0 冲突），校验通过</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">13</td><td>一键抽签编排</td><td>三约束自动校验</td><td class="msg">success　·　created=40</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">14</td><td>发布赛程(冲突清零)</td><td>发布所有待发布赛程</td><td class="msg">success　·　published=40</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">15</td><td>裁判指派</td><td>指派主裁判</td><td class="msg">success　·　id=13</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 7</span><h2>裁判端 · 录入赛况比分</h2><span class="r-badge">裁判端</span></div><p class="pdesc">P17　待开赛不可录比分</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">16</td><td>录入比分-违规(待开赛场次match6)</td><td>待开赛不可录比分</td><td class="msg b">录入被拦下：当前成绩状态为「待开赛」，不可再修改比分</td><td><span class="tag t-block">已拦下</span></td></tr>
+<tr><td class="no">17</td><td>录入比分-正常(match4待确认)</td><td>比分写入并推进到待确认</td><td class="msg">success　·　id=4</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 8</span><h2>学校端 · 成绩六态流转与公示</h2><span class="r-badge">学校端</span></div><p class="pdesc">P5　逐级流转+乐观锁，公示 48h 未满不得归档</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">18</td><td>成绩流转-违规(跳级)</td><td>待开赛不能直接归档</td><td class="msg b">流转被拦下：成绩必须逐级流转（待开赛 → 进行中 → 待确认 → 已确认 → 已公示 → 已归档），不能从「待开赛」跳到「已归档」</td><td><span class="tag t-block">已拦下</span></td></tr>
+<tr><td class="no">19</td><td>成绩流转-正常(待确认→已确认)</td><td>逐级前进+乐观锁</td><td class="msg">success　·　id=4</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">20</td><td>发布公示(已确认→已公示)</td><td>写公示记录，48小时公示期</td><td class="msg">success　·　id=4</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">21</td><td>归档-违规(公示期未满)</td><td>公示48h未满不得归档</td><td class="msg b">归档被拦下：公示期 48 小时尚未结束（截止 2026-11-17 20:17:54），期满才能归档冻结</td><td><span class="tag t-block">已拦下</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 9</span><h2>裁判端 · 录入判罚自动结算停赛</h2><span class="r-badge">裁判端</span></div><p class="pdesc">P17　累计 2 黄 / 红牌自动停赛 1 场，不跨赛事</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">22</td><td>录入判罚-违规(牌型非法)</td><td>牌型只能1黄2红</td><td class="msg b">牌型只能是黄牌(1)或红牌(2)</td><td><span class="tag t-block">已拦下</span></td></tr>
+<tr><td class="no">23</td><td>录入黄牌(player1041第2张,触发停赛)</td><td>累计2黄自动停赛1场</td><td class="msg">success　·　累计={&quot;player_id&quot;: 1041, &quot;event_id&quot;: 1, &quot;yellow_cards&quot;: 2, &quot;red_cards&quot;: 0}</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">24</td><td>录入红牌(直接停赛)</td><td>红牌停赛1场</td><td class="msg">success　·　累计={&quot;player_id&quot;: 1053, &quot;event_id&quot;: 1, &quot;yellow_cards&quot;: 0, &quot;red_cards&quot;: 1}</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 10</span><h2>学生端 · 提交申诉</h2><span class="r-badge">学生端</span></div><p class="pdesc">P27　48h 时限内、同一事项仅一次</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">25</td><td>申诉-违规(超时,match1)</td><td>超过比赛结束后48h</td><td class="msg b">申诉被拦下：已超过 48 小时时限（起算点：比赛结束 2026-03-07 15:50:00，截止 2026-03-09 15:50:00）</td><td><span class="tag t-block">已拦下</span></td></tr>
+<tr><td class="no">26</td><td>申诉-正常(match4刚结束1小时前)</td><td>48h内提交成功</td><td class="msg">success　·　id=8</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">27</td><td>申诉-违规(同一事项重复)</td><td>同一事项只可申诉一次</td><td class="msg b">申诉被拦下：同一事项只可申诉一次</td><td><span class="tag t-block">已拦下</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 11</span><h2>学校端 · 申诉裁定</h2><span class="r-badge">学校端</span></div><p class="pdesc">P7　裁定回写，不可重复裁定</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">28</td><td>作出裁定(维持原判)</td><td>裁定回写申诉状态</td><td class="msg">success　·　id=5</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">29</td><td>裁定-违规(重复裁定)</td><td>已裁定不可重复</td><td class="msg b">该申诉已裁定，不能重复裁定</td><td><span class="tag t-block">已拦下</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 12</span><h2>教练端 · 训练计划与阵容</h2><span class="r-badge">教练端</span></div><p class="pdesc">P19/P21　越权写基础数据被拦</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">30</td><td>越权写学院表-违规</td><td>教练不能写基础数据</td><td class="msg b">越权操作被拦截：「d04_college」只能由 学校端 维护，当前登录的是 教练端。</td><td><span class="tag t-block">已拦下</span></td></tr>
+<tr><td class="no">31</td><td>新增训练计划</td><td></td><td class="msg">success　·　id=10</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">32</td><td>新增出场阵容</td><td></td><td class="msg">success　·　id=15</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">33</td><td>新增伤病记录</td><td></td><td class="msg">success　·　id=6</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">34</td><td>新增训练评价</td><td></td><td class="msg">success　·　id=6</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">35</td><td>新增战术复盘</td><td></td><td class="msg">success　·　id=5</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 13</span><h2>学生端 · 训练打卡与请假</h2><span class="r-badge">学生端</span></div><p class="pdesc">P26　本人打卡、请假</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">36</td><td>训练打卡</td><td></td><td class="msg">success　·　id=29</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">37</td><td>提交请假</td><td></td><td class="msg">success　·　id=10</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 14</span><h2>学院端 · 场地申请与违纪上报</h2><span class="r-badge">学院端</span></div><p class="pdesc">P13/P14</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">38</td><td>提交训练场地申请</td><td></td><td class="msg">success　·　id=6</td><td><span class="tag t-ok">通过</span></td></tr>
+<tr><td class="no">39</td><td>违纪上报</td><td></td><td class="msg">success　·　id=6</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="box"><div class="ph-h"><span class="ph-n">阶段 15</span><h2>学校端 · 训练场地审批</h2><span class="r-badge">学校端</span></div><p class="pdesc">P6　审批后同步教练</p>
+<table><thead><tr><th>步骤</th><th>操作</th><th>预期</th><th>真实返回</th><th>结果</th></tr></thead><tbody>
+<tr><td class="no">40</td><td>场地审批通过</td><td>审批后同步教练</td><td class="msg">success　·　id=6</td><td><span class="tag t-ok">通过</span></td></tr>
+</tbody></table></div>
+<div class="concl"><b>结论：五端职责隔离、六条业务硬规则、两级审核与六态流转，全部在真实数据上验证通过。</b><br>
+40 步中 28 步为正常业务推进与校验（均成功返回），12 步为故意违规操作（均被规则正确拦下），无一漏网、无误拦。
+每一步都由对应职责的账号执行——学校端看不到初审、教练端写不了基础数据、学生端改不了成绩，从接口层到页面层一致。</div>
+</main><footer>业务规则基线 v2 · 前后端分离 B/S · 后端 8080 / 前端 5173 · 数据可由「重置演示数据.bat」还原</footer>
+</body></html>

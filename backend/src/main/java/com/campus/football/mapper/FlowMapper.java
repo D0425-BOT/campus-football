@@ -1,0 +1,153 @@
+package com.campus.football.mapper;
+
+import org.apache.ibatis.annotations.*;
+
+import java.util.List;
+import java.util.Map;
+
+/** 流程处理专用 SQL：审核、编排、成绩流转、停赛、申诉。 */
+public interface FlowMapper {
+
+    // ---------- 资格审核（学院初审 -> 学校复核） ----------
+    @Update("UPDATE d11_qualification SET review_status = #{status}, update_time = NOW() "
+            + "WHERE id = #{id} AND review_status = 0 "
+            + "AND (#{collegeId} = 0 OR college_id = #{collegeId})")
+    int collegeReview(@Param("id") long id, @Param("status") int status, @Param("collegeId") long collegeId);
+
+    @Update("UPDATE d11_qualification SET school_review_status = #{status}, school_review_by = #{by}, "
+            + "school_review_time = NOW(), update_time = NOW() "
+            + "WHERE id = #{id} AND review_status = 1 AND school_review_status = 0")
+    int schoolReview(@Param("id") long id, @Param("status") int status, @Param("by") long by);
+
+    /**
+     * 资格申请列表。数据范围（需求 1-3 / Must have「数据权限」）：
+     * collegeId > 0 时只看该学院（学院端），userId > 0 时只看本人（学生端），都为 0 表示学校端看全部。
+     */
+    @Select("SELECT q.*, a.user_name AS student_name, c.college_name "
+            + "FROM d11_qualification q LEFT JOIN d01_account a ON a.id = q.user_id "
+            + "LEFT JOIN d04_college c ON c.id = q.college_id "
+            + "WHERE (#{collegeId} = 0 OR q.college_id = #{collegeId}) "
+            + "AND (#{userId} = 0 OR q.user_id = #{userId}) ORDER BY q.id DESC")
+    List<Map<String, Object>> qualificationDetail(@Param("collegeId") long collegeId, @Param("userId") long userId);
+
+    // ---------- 报名与名单 ----------
+    /** 名单报送列表：学院端只看本院队伍，学校端看全部 */
+    @Select("SELECT r.*, t.team_name, e.event_name, c.college_name "
+            + "FROM d12_registration r LEFT JOIN d05_team t ON t.id = r.team_id "
+            + "LEFT JOIN d10_event e ON e.id = r.event_id "
+            + "LEFT JOIN d04_college c ON c.id = t.college_id "
+            + "WHERE (#{collegeId} = 0 OR t.college_id = #{collegeId}) ORDER BY r.id DESC")
+    List<Map<String, Object>> registrationDetail(@Param("collegeId") long collegeId);
+
+    @Update("UPDATE d12_registration SET approve_status = #{status}, school_review_status = #{status}, "
+            + "locked = #{locked}, update_time = NOW() WHERE id = #{id}")
+    int registrationDecision(@Param("id") long id, @Param("status") int status, @Param("locked") int locked);
+
+    @Update("UPDATE d13_roster SET locked = 1, list_status = 1, update_time = NOW() "
+            + "WHERE team_id = #{teamId} AND event_id = #{eventId}")
+    int lockRoster(@Param("teamId") long teamId, @Param("eventId") long eventId);
+
+    // ---------- 编排 ----------
+    @Select("SELECT * FROM d15_schedule WHERE event_id = #{eventId} AND publish_status = 0 ORDER BY id")
+    List<Map<String, Object>> draftSchedules(@Param("eventId") long eventId);
+
+    /** 某场已指派的主裁判档案编号（无指派返回 0），用于发布时的连执校验 */
+    @Select("SELECT COALESCE(MAX(referee_id), 0) FROM d16_referee_assign WHERE match_id = #{matchId} AND role_type = 1")
+    long mainRefereeOf(@Param("matchId") long matchId);
+
+    @Update("UPDATE d15_schedule SET publish_status = 1, match_status = 1, update_time = NOW() "
+            + "WHERE event_id = #{eventId} AND publish_status = 0")
+    int publishSchedules(@Param("eventId") long eventId);
+
+    @Select("SELECT ra.*, r.referee_no, a.user_name AS referee_name, s.match_no, s.match_time, v.venue_name "
+            + "FROM d16_referee_assign ra LEFT JOIN d07_referee r ON r.id = ra.referee_id "
+            + "LEFT JOIN d01_account a ON a.id = r.user_id "
+            + "LEFT JOIN d15_schedule s ON s.id = ra.match_id "
+            + "LEFT JOIN d06_venue v ON v.id = s.venue_id ORDER BY s.match_time, ra.id")
+    List<Map<String, Object>> refereeAssignDetail();
+
+    // ---------- 赛况与成绩 ----------
+    @Select("SELECT m.*, sc.score_status, sc.status_version, sc.home_score AS score_home, sc.away_score AS score_away, "
+            + "ht.team_name AS home_name, at.team_name AS away_name "
+            + "FROM d15_schedule m LEFT JOIN d21_score sc ON sc.match_id = m.id "
+            + "LEFT JOIN d05_team ht ON ht.id = m.home_team_id "
+            + "LEFT JOIN d05_team at ON at.id = m.away_team_id "
+            + "WHERE (#{eventId} = 0 OR m.event_id = #{eventId}) ORDER BY m.match_time, m.id")
+    List<Map<String, Object>> matchFlowDetail(@Param("eventId") long eventId);
+
+    @Select("SELECT s.* FROM d21_score s WHERE s.match_id = #{matchId} LIMIT 1")
+    Map<String, Object> scoreByMatch(@Param("matchId") long matchId);
+
+    @Update("UPDATE d21_score SET home_score = #{home}, away_score = #{away}, update_time = NOW() "
+            + "WHERE id = #{id} AND score_status = '待确认'")
+    int updateScoreValue(@Param("id") long id, @Param("home") int home, @Param("away") int away);
+
+    /** 比赛状态推进：带原状态条件，避免并发覆盖 */
+    @Update("UPDATE d15_schedule SET match_status = #{next}, update_time = NOW() "
+            + "WHERE id = #{matchId} AND match_status = #{expected}")
+    int setMatchStatusIf(@Param("matchId") long matchId, @Param("expected") int expected, @Param("next") int next);
+
+    @Update("UPDATE d21_score SET confirm_time = NOW(), update_time = NOW() WHERE id = #{id}")
+    int stampConfirm(@Param("id") long id);
+
+    /** 公示发布时回写成绩表的公示时间（publish_time 语义为公示发布时间，不是确认时间） */
+    @Update("UPDATE d21_score SET publish_time = #{publishTime}, update_time = NOW() WHERE id = #{id}")
+    int stampPublish(@Param("id") long id, @Param("publishTime") String publishTime);
+
+    @Update("UPDATE d21_score SET archive_time = NOW(), update_time = NOW() WHERE id = #{id}")
+    int stampArchive(@Param("id") long id);
+
+    @Select("SELECT * FROM d22_publicity WHERE season_id = #{seasonId} ORDER BY id DESC LIMIT 1")
+    Map<String, Object> latestPublicity(@Param("seasonId") long seasonId);
+
+    // ---------- 判罚与停赛 ----------
+    /** 判罚列表：学生只看本人（playerId），教练只看本队比赛（teamId），学校端看全部 */
+    @Select("SELECT f.*, a.user_name AS player_name, t.team_name, s.match_no, e.event_name "
+            + "FROM d19_foul_record f LEFT JOIN d01_account a ON a.id = f.player_id "
+            + "LEFT JOIN d15_schedule s ON s.id = f.match_id "
+            + "LEFT JOIN d10_event e ON e.id = f.event_id "
+            + "LEFT JOIN d05_team t ON t.id = s.home_team_id "
+            + "WHERE (#{playerId} = 0 OR f.player_id = #{playerId}) "
+            + "AND (#{teamId} = 0 OR s.home_team_id = #{teamId} OR s.away_team_id = #{teamId}) "
+            + "ORDER BY f.id DESC")
+    List<Map<String, Object>> foulDetail(@Param("playerId") long playerId, @Param("teamId") long teamId);
+
+    @Select("SELECT COUNT(*) FROM d19_foul_record WHERE player_id = #{playerId} AND event_id = #{eventId} "
+            + "AND card_type = 1 AND id <= #{upToId}")
+    int yellowUpTo(@Param("playerId") long playerId, @Param("eventId") long eventId, @Param("upToId") long upToId);
+
+    @Select("SELECT COUNT(*) FROM d20_suspension WHERE player_id = #{playerId} AND event_id = #{eventId} "
+            + "AND source_match_ids = #{source}")
+    int suspensionExists(@Param("playerId") long playerId, @Param("eventId") long eventId, @Param("source") String source);
+
+    @Select("SELECT f.*, a.user_name AS player_name FROM d19_foul_record f "
+            + "LEFT JOIN d01_account a ON a.id = f.player_id WHERE f.id = #{id}")
+    Map<String, Object> foulById(@Param("id") long id);
+
+    // ---------- 申诉 ----------
+    @Select("SELECT m.*, r.match_end_time, s.publish_time, s.confirm_time, s.score_status, "
+            + "p.publicity_end_time, p.appeal_deadline_time "
+            + "FROM d15_schedule m LEFT JOIN d17_match_record r ON r.match_id = m.id "
+            + "LEFT JOIN d21_score s ON s.match_id = m.id "
+            + "LEFT JOIN d22_publicity p ON p.season_id = s.season_id AND p.publish_time >= s.confirm_time "
+            + "WHERE m.id = #{matchId} ORDER BY p.id DESC LIMIT 1")
+    Map<String, Object> appealBase(@Param("matchId") long matchId);
+
+    @Update("UPDATE d24_appeal SET appeal_status = #{status}, accept_time = NOW(), update_time = NOW() WHERE id = #{id}")
+    int appealStatus(@Param("id") long id, @Param("status") int status);
+
+    @Select("SELECT v.*, a.appeal_no FROM d25_verdict v LEFT JOIN d24_appeal a ON a.id = v.appeal_id ORDER BY v.id DESC")
+    List<Map<String, Object>> verdictDetail();
+
+    @Update("UPDATE d20_suspension SET waived = 1, exec_status = 3, update_time = NOW() WHERE id = #{id}")
+    int waiveSuspension(@Param("id") long id);
+
+    @Update("UPDATE d21_score SET score_status = '待确认', status_version = status_version + 1, "
+            + "update_time = NOW() WHERE match_id = #{matchId} AND score_status IN ('已确认','已公示')")
+    int rollbackScore(@Param("matchId") long matchId);
+
+    // ---------- 待办 ----------
+    @Update("UPDATE d38_todo SET todo_status = 1, finish_time = NOW(), update_time = NOW() "
+            + "WHERE biz_type = #{bizType} AND biz_id = #{bizId} AND todo_status = 0")
+    int finishTodo(@Param("bizType") int bizType, @Param("bizId") long bizId);
+}

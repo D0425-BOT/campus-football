@@ -5,12 +5,9 @@ setlocal enabledelayedexpansion
 cd /d "%~dp0"
 if not defined MYSQL_PASSWORD set "MYSQL_PASSWORD=123456"
 
-set "JDK=D:\dev\jdk-17\bin\java.exe"
-set "MVN=D:\dev\apache-maven-3.9.16\bin\mvn.cmd"
-set "NODEDIR=C:\Users\dongdawei\.workbuddy\binaries\node\versions\22.22.2-6"
-set "MYSQL=C:\Program Files\MySQL\MySQL Server 8.0\bin\mysql.exe"
-set "PATH=%NODEDIR%;%PATH%"
-set "JAVA_HOME=D:\dev\jdk-17"
+rem ---------- auto-detect toolchain ----------
+call "%~dp0env.bat"
+
 set "BACKEND=%CD%\backend"
 set "FRONTEND=%CD%\frontend"
 set "JAR=%BACKEND%\target\campus-football.jar"
@@ -22,25 +19,29 @@ echo   ============================================================
 echo.
 
 echo [1/6] 检查环境 ...
-if not exist "%JDK%" goto ERR_JDK
-if not exist "%MVN%" goto ERR_MVN
-if not exist "%NODEDIR%\npm.cmd" goto ERR_NODE
-if not exist "%MYSQL%" goto ERR_MYSQL
-echo       JDK17 / Maven / Node / MySQL 全部就绪
+if not defined JAVA_CMD goto ERR_JDK
+if not defined MVN_CMD goto ERR_MVN
+if not defined NODE_CMD goto ERR_NODE
+if not defined MYSQL_CMD goto ERR_MYSQL
+echo       JDK   : %JAVA_CMD%
+echo       Maven : %MVN_CMD%
+echo       Node  : %NODE_CMD%
+echo       MySQL : %MYSQL_CMD%
+echo       环境就绪。
 
 echo [2/6] 检查数据库 ...
-"%MYSQL%" -uroot -p%MYSQL_PASSWORD% -e "USE campus_football;" >nul 2>&1
+"%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% -e "USE campus_football;" >nul 2>&1
 if errorlevel 1 goto ERR_DB
 echo       campus_football 库连接正常
 
 echo [3/6] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
-"%MYSQL%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1
+"%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1
 echo       演示数据就绪
 
 echo [4/6] 编译后端（首次需要 1-2 分钟，之后跳过）...
 if not exist "%JAR%" (
   pushd "%BACKEND%"
-  call "%MVN%" -q -B clean package -DskipTests
+  call "%MVN_CMD%" -q -B clean package -DskipTests
   popd
 )
 if not exist "%JAR%" goto ERR_BUILD
@@ -49,23 +50,23 @@ echo       后端 Jar 就绪
 echo [5/6] 检查前端依赖 ...
 if not exist "%FRONTEND%\node_modules" (
   pushd "%FRONTEND%"
-  call "%NODEDIR%\npm.cmd" install --no-audit --no-fund
+  call "%NPM_CMD%" install --no-audit --no-fund
   popd
 )
 echo       前端依赖就绪
 
 echo [6/6] 启动服务 ...
-start "后端 SpringBoot 8080 - 请勿关闭" /D "%BACKEND%" "%JDK%" -jar "%JAR%" --server.port=8080
-start "前端 Vite 5173 - 请勿关闭" /D "%FRONTEND%" "%NODEDIR%\node.exe" "%FRONTEND%\node_modules\vite\bin\vite.js" --host 127.0.0.1 --port 5173
+start "后端 SpringBoot 8080 - 请勿关闭" /D "%BACKEND%" "%JAVA_CMD%" -jar "%JAR%" --server.port=8080
+start "前端 Vite 5173 - 请勿关闭" /D "%FRONTEND%" "%NODE_CMD%" "%FRONTEND%\node_modules\vite\bin\vite.js" --host 127.0.0.1 --port 5173
 
 echo       等待后端就绪 ...
 set /a TRY=0
 :WAIT
 set /a TRY+=1
 if !TRY! GEQ 90 goto ERR_TIMEOUT
-curl -s -o nul --max-time 2 "http://127.0.0.1:8080/api/health" >nul 2>&1
+"%SystemRoot%\System32\curl.exe" -s -o nul --max-time 2 "http://127.0.0.1:8080/api/health" >nul 2>&1
 if errorlevel 1 (
-  timeout /t 2 /nobreak >nul
+  "%SystemRoot%\System32\ping.exe" -n 3 127.0.0.1 >nul
   goto WAIT
 )
 
@@ -82,32 +83,50 @@ echo      要停止系统，直接双击「停止系统.bat」或关闭那两个窗口。
 echo   ============================================================
 echo.
 start "" "http://localhost:5173"
-timeout /t 3 /nobreak >nul
+"%SystemRoot%\System32\ping.exe" -n 4 127.0.0.1 >nul
 exit /b 0
 
 :ERR_JDK
-echo [错误] 找不到 JDK17：%JDK%
+echo.
+echo [错误] 没找到 JDK 17。
+echo        请安装 JDK 17 并把 bin 加入 PATH，或设置环境变量 JAVA_HOME。
+echo        下载 https://adoptium.net/temurin/releases/?version=17
 goto FAIL
 :ERR_MVN
-echo [错误] 找不到 Maven：%MVN%
+echo.
+echo [错误] 没找到 Maven。
+echo        请安装 Maven 3.9 并把 bin 加入 PATH，或设置环境变量 MAVEN_HOME。
+echo        下载 https://maven.apache.org/download.cgi
 goto FAIL
 :ERR_NODE
-echo [错误] 找不到 Node：%NODEDIR%
+echo.
+echo [错误] 没找到 Node.js。
+echo        请安装 Node.js 18 或更高版本（自带 npm），安装时勾选 Add to PATH。
+echo        下载 https://nodejs.org/
 goto FAIL
 :ERR_MYSQL
-echo [错误] 找不到 MySQL 客户端：%MYSQL%
+echo.
+echo [错误] 没找到 MySQL 客户端 mysql.exe。
+echo        请安装 MySQL 8.0 并把 bin 加入 PATH，或设置环境变量 MYSQL_HOME。
+echo        下载 https://dev.mysql.com/downloads/installer/
 goto FAIL
 :ERR_DB
-echo [错误] 连不上 campus_football 数据库，请确认 MySQL80 服务在运行、root 密码为 123456
+echo.
+echo [错误] 连不上 campus_football 数据库。
+echo        请确认：1) MySQL80 服务已启动
+echo              2) root 密码正确（默认 123456，可用环境变量 MYSQL_PASSWORD 覆盖）
+echo              3) 已执行建库脚本 db\schema.sql
 goto FAIL
 :ERR_BUILD
-echo [错误] 后端编译失败，请把「后端」窗口里的红色报错截图发我
+echo.
+echo [错误] 后端编译失败，请看上方 Maven 输出的红色报错。
 goto FAIL
 :ERR_TIMEOUT
-echo [错误] 后端 90 秒内未就绪，请查看「后端 SpringBoot」窗口的日志
+echo.
+echo [错误] 后端 90 秒内未就绪，请查看「后端 SpringBoot」窗口的日志。
 goto FAIL
 :FAIL
 echo.
-echo 启动未完成，请把上面的提示截图发我。
+echo 启动未完成，请按上面的提示处理后重试。
 pause
 exit /b 1

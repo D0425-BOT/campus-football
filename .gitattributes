@@ -1,0 +1,13 @@
+# 批处理文件必须是 CRLF，否则 Windows cmd 解析会错位、中文命令被截断
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# 脚本与 SQL 用 LF，方便 Linux/macOS 使用
+*.sh   text eol=lf
+*.sql  text eol=lf
+*.py   text eol=lf
+
+# 二进制
+*.png binary
+*.jpg binary
+*.jar binary

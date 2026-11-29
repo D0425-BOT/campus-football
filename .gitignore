@@ -33,3 +33,6 @@ _bugfix_backup/
 # 操作系统文件
 .DS_Store
 Thumbs.db
+
+# 测试残留
+_out.txt

@@ -32,6 +32,9 @@ function toast(info) {
 request.interceptors.response.use(
   res => {
     const d = res.data
+    // 后台预加载类请求（关联表名称字典等）失败时不弹全局告警刷屏；
+    // 调用方在 config 里带 silent: true 即可，业务操作仍照常分级提示。
+    const silent = !!(res.config && res.config.silent)
     if (d && typeof d === 'object' && 'code' in d) {
       if (d.code === 401) {
         localStorage.removeItem('cf_token')
@@ -42,7 +45,7 @@ request.interceptors.response.use(
       }
       if (d.code !== 200) {
         const info = parseError(String(d.msg || '操作没成功'), d.code)
-        toast(info)
+        if (!silent) toast(info)
         return Promise.reject(new Error(info.message))
       }
       return d.data
@@ -50,7 +53,9 @@ request.interceptors.response.use(
     return d
   },
   err => {
-    toast({ kind: KIND.SYSTEM, message: '连不上服务，检查后端是不是开着', hint: '', action: null })
+    if (!(err.config && err.config.silent)) {
+      toast({ kind: KIND.SYSTEM, message: '连不上服务，检查后端是不是开着', hint: '', action: null })
+    }
     return Promise.reject(err)
   }
 )

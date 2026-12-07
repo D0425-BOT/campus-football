@@ -16,6 +16,12 @@ public class RegistrationController {
     @GetMapping("/qualifications")
     public Result<?> qualifications() { return Result.ok(service.qualifications()); }
 
+    /** 报名页本人资格状态汇总：按赛事赛季判定，并带出历史赛季结果 */
+    @GetMapping("/qualification-status")
+    public Result<?> qualificationStatus(@RequestParam(defaultValue = "0") long eventId) {
+        return Result.ok(service.qualificationStatus(eventId));
+    }
+
     @PostMapping("/qualification/apply")
     public Result<?> apply(@RequestBody Map<String, Object> body) {
         Perm.require("qual.apply");
@@ -43,6 +49,12 @@ public class RegistrationController {
     public Result<?> roster(@RequestParam(defaultValue = "0") long teamId,
                             @RequestParam(defaultValue = "1") long eventId) {
         return Result.ok(service.roster(teamId, eventId));
+    }
+
+    /** 报名页添加球员下拉：按登录端数据范围返回可选学生（不暴露账号表通用读接口） */
+    @GetMapping("/eligible-players")
+    public Result<?> eligiblePlayers(@RequestParam(defaultValue = "0") long eventId) {
+        return Result.ok(service.eligiblePlayers(eventId));
     }
 
     @PostMapping("/roster/add")

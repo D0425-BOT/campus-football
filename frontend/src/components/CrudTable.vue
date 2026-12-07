@@ -55,6 +55,39 @@
       <el-button type="primary" :loading="saving" @click="save">保存</el-button>
     </template>
   </el-dialog>
+
+  <!-- 删除前引用体检：记录被其它数据引用时，列出明细并让用户选择安全删除方式 -->
+  <el-dialog v-model="delDialog" title="删除前检查" width="590px">
+    <div v-if="delInfo" class="del-check">
+      <p class="del-lead">「<b>{{ delInfo.name }}</b>」被以下业务数据引用，共 <b>{{ delInfo.totalRows }}</b> 条：</p>
+      <ul class="ref-list">
+        <li v-for="r in delInfo.refs" :key="r.table + '.' + r.column">
+          <span class="ref-name">{{ r.label }}</span>
+          <span class="ref-col">{{ r.table }}.{{ r.column }}</span>
+          <span class="ref-num">{{ r.rows }} 条</span>
+        </li>
+      </ul>
+      <el-radio-group v-model="delMode" class="del-modes">
+        <el-radio value="unlink" :disabled="!delInfo.canUnlink">
+          <b>解除关联后删除（推荐，安全）</b>
+          <div class="mode-desc">只清空这些数据的关联字段，业务数据一条都不删；它们会显示为「未指定」，之后可重新挂到别的记录上。</div>
+        </el-radio>
+        <el-radio value="cascade" :disabled="!delInfo.canCascade">
+          <b>连同关联数据一起删除</b>
+          <div class="mode-desc">把由本记录衍生的数据一并清理，适合彻底清掉测试数据；不可恢复。</div>
+        </el-radio>
+      </el-radio-group>
+      <p v-if="delMode === 'cascade'" class="del-warn">⚠ 该操作不可撤销，请确认这些数据不再需要。</p>
+      <p v-if="delInfo.blocked && delInfo.blocked.length" class="del-note">
+        级联删除不可用：引用中包含 {{ delInfo.blocked.join('、') }}（基础档案 / 归档凭证需先单独迁移或删除）。
+      </p>
+      <p v-if="!delInfo.canUnlink" class="del-note">解除关联不可用：有引用列不允许为空，请改用级联删除。</p>
+    </div>
+    <template #footer>
+      <el-button @click="delDialog = false">取消</el-button>
+      <el-button type="danger" :disabled="!delMode" :loading="deleting" @click="confirmDelete">确认删除</el-button>
+    </template>
+  </el-dialog>
 </div>
 </template>
 
@@ -64,7 +97,7 @@ const emit = defineEmits(['saved'])
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Download } from '@element-plus/icons-vue'
 import request from '../api/request'
-import { canWriteTable } from '../utils/perm'
+import { canWriteTable, canReadTable } from '../utils/perm'
 import { LABEL_COL, dictOf, display, optionsOf, refOf } from '../utils/dict'
 
 const props = defineProps({
@@ -79,6 +112,8 @@ const rows = ref([]), total = ref(0), page = ref(1), size = 20
 const keyword = ref(''), loading = ref(false), dialog = ref(false), editing = ref(false), saving = ref(false)
 const formRef = ref(), form = reactive({}), editId = ref(null)
 const writable = computed(() => canWriteTable(props.table) && !props.readonly)
+// 删除前引用体检：delInfo = { name, totalRows, refs, canUnlink, canCascade, blocked }
+const delDialog = ref(false), delInfo = ref(null), delMode = ref(''), deleting = ref(false)
 
 // 关联表名称缓存：{ d08_season: { 1: '2026 春季联赛' } }
 const refNames = reactive({})
@@ -89,18 +124,31 @@ async function loadRefs() {
     if (r) need.set(r.table + '|' + (r.role ?? ''), r)
   })
   for (const [key, r] of need) {
-    if (refNames[key]) continue
+    // 新建赛季 / 赛事 / 队伍后，关联下拉必须能拿到最新数据，每次打开表单重新拉取。
+    // 敏感表（d02_user_role / d09_rule 等）仅学校端可读，非学校端直接跳过，
+    // 避免每打开一个 Tab 就弹一串「越权读取被拦截」告警。
+    // d01_account 外键姓名翻译必须走 /ref/accounts 脱敏接口，绝不返回密码哈希、手机号。
+    if (r.table !== 'd01_account' && !canReadTable(r.table)) continue
     try {
-      const d = await request.get('/data/' + r.table, { params: { page: 1, size: 500 } })
+      let list
+      if (r.table === 'd01_account') {
+        list = await request.get('/ref/accounts', { silent: true })
+      } else {
+        const d = await request.get('/data/' + r.table, { params: { page: 1, size: 500 }, silent: true })
+        list = d.rows || []
+      }
       const map = {}
       const col = LABEL_COL[r.table] || 'id'
-      ;(d.rows || []).forEach(row => {
+      ;(list || []).forEach(row => {
         // 账号表按角色过滤：教练只列教练，球员只列学生
         if (r.role && Number(row.default_role) !== r.role) return
         map[row.id] = row[col] ?? ('#' + row.id)
       })
       refNames[key] = map
-    } catch (e) { refNames[key] = {} }
+    } catch (e) {
+      // 预加载属于后台辅助请求：失败时静默并保留上一次缓存，不弹全局告警
+      if (!refNames[key]) refNames[key] = {}
+    }
   }
 }
 
@@ -142,9 +190,9 @@ function blank() {
   Object.keys(form).forEach(k => delete form[k])
   formFields.value.forEach(f => { form[f.prop] = f.default ?? '' })
 }
-function openCreate() { editing.value = false; editId.value = null; blank(); dialog.value = true }
-function openEdit(row) {
-  editing.value = true; editId.value = row.id; blank()
+async function openCreate() { editing.value = false; editId.value = null; await loadRefs(); blank(); dialog.value = true }
+async function openEdit(row) {
+  editing.value = true; editId.value = row.id; await loadRefs(); blank()
   formFields.value.forEach(f => { form[f.prop] = row[f.prop] ?? '' })
   dialog.value = true
 }
@@ -189,20 +237,42 @@ async function save() {
       if (editing.value) await request.put('/data/' + props.table + '/' + editId.value, body)
       else await request.post('/data/' + props.table, body)
       ElMessage.success(editing.value ? '修改成功' : '新增成功')
-      dialog.value = false; load(editing.value ? page.value : 1)
+      dialog.value = false
+      await loadRefs()  // 保存后同步刷新关联名称，表格里的赛季 / 赛事列立即显示新名称
+      load(editing.value ? page.value : 1)
       emit('saved')
     } finally { saving.value = false }
   })
 }
 async function remove(row) {
+  let info
   try {
-    await ElMessageBox.confirm('确定删除该记录？', '提示', { type: 'warning' })
-  } catch (e) { return }
-  try {
-    await request.delete('/data/' + props.table + '/' + row.id)
-    ElMessage.success('删除成功'); load()
-  } catch (e) { /* 错误提示已由 request 拦截器统一显示 */ }
+    info = await request.get('/data/' + props.table + '/' + row.id + '/references')
+  } catch (e) { return }  // 错误提示已由 request 拦截器统一显示
+  if (!info || !info.refs || !info.refs.length) {
+    try { await ElMessageBox.confirm('确定删除该记录？', '提示', { type: 'warning' }) } catch (e) { return }
+    try {
+      await request.delete('/data/' + props.table + '/' + row.id)
+      ElMessage.success('删除成功'); await loadRefs(); load()
+    } catch (e) { /* 拦截器已提示 */ }
+    return
+  }
+  delInfo.value = info
+  delMode.value = info.canUnlink ? 'unlink' : (info.canCascade ? 'cascade' : '')
+  delDialog.value = true
 }
+async function confirmDelete() {
+  if (!delInfo.value || !delMode.value) return
+  deleting.value = true
+  try {
+    await request.delete('/data/' + props.table + '/' + delInfo.value.id, { params: { mode: delMode.value } })
+    ElMessage.success(delMode.value === 'unlink' ? '已解除关联并删除（业务数据已保留）' : '已连同关联数据一起删除')
+    delDialog.value = false; delInfo.value = null
+    await loadRefs()  // 关联下拉里被删掉的记录立即消失
+    load()
+  } finally { deleting.value = false }
+}
+
 function exportCsv() {
   if (!rows.value.length) return ElMessage.warning('没有可导出的数据')
   const heads = cols.value.map(c => c.label)
@@ -221,3 +291,22 @@ watch(() => props.table, async () => { keyword.value = ''; page.value = 1; await
 onMounted(async () => { await loadRefs(); load(1) })
 defineExpose({ load })
 </script>
+
+<style scoped>
+.del-check { font-size: 14px; line-height: 1.6; }
+.del-lead { margin: 0 0 10px; }
+.ref-list {
+  list-style: none; margin: 0 0 14px; padding: 8px 12px; background: #f7f9fc;
+  border: 1px solid #e6eaf0; border-radius: 6px; max-height: 190px; overflow: auto;
+}
+.ref-list li { display: flex; align-items: center; gap: 10px; padding: 3px 0; }
+.ref-name { min-width: 96px; font-weight: 600; }
+.ref-col { flex: 1; color: #8a94a6; font-family: monospace; font-size: 12px; }
+.ref-num { color: #d03050; font-weight: 600; }
+.del-modes { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
+.del-modes :deep(.el-radio) { height: auto; align-items: flex-start; margin-right: 0; white-space: normal; }
+.del-modes :deep(.el-radio__label) { line-height: 1.6; }
+.mode-desc { color: #7b8496; font-size: 12px; margin-top: 2px; }
+.del-warn { color: #c45656; margin: 12px 0 0; font-weight: 600; }
+.del-note { color: #8a94a6; font-size: 12px; margin: 8px 0 0; }
+</style>

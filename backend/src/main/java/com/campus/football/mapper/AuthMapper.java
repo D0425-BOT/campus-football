@@ -71,4 +71,13 @@ public interface AuthMapper {
 
     @Select("SELECT COUNT(*) FROM d02_user_role WHERE role_code = 'SCHOOL' AND user_id <> #{userId}")
     int countOtherSchoolAdmins(@Param("userId") long userId);
+
+    /**
+     * 外键翻译专用的账号名称字典：只取 id / 姓名 / 角色三列，
+     * 不含 password_hash、phone、org_id 等敏感字段，且限定启用账号与 500 条上限。
+     * 供 /api/ref/accounts 使用；通用读接口 /api/data/d01_account 仍由 Perm.requireRead 保护。
+     */
+    @Select("SELECT id, user_name, default_role FROM d01_account "
+            + "WHERE account_status = 1 ORDER BY id LIMIT 500")
+    List<Map<String, Object>> accountNames();
 }

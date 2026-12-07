@@ -29,6 +29,13 @@ public class DataController {
         return Result.ok(crud.get(table, id));
     }
 
+    /** 删除前引用体检：返回引用表、行数、以及「解除关联 / 级联删除」是否可用（只读，不改数据） */
+    @GetMapping("/{table}/{id}/references")
+    public Result<Map<String, Object>> references(@PathVariable String table, @PathVariable long id) {
+        Perm.requireRead(table);
+        return Result.ok(crud.inspect(table, id));
+    }
+
     @PostMapping("/{table}")
     public Result<Map<String, Object>> create(@PathVariable String table,
                                               @RequestBody Map<String, Object> body) {
@@ -45,10 +52,15 @@ public class DataController {
         return Result.ok(crud.update(table, id, body));
     }
 
+    /**
+     * mode 缺省时保持原有「被引用即拦下」行为；
+     * 只有前端在用户确认后显式传 unlink / cascade 才执行受控删除。
+     */
     @DeleteMapping("/{table}/{id}")
-    public Result<Void> delete(@PathVariable String table, @PathVariable long id) {
+    public Result<Void> delete(@PathVariable String table, @PathVariable long id,
+                               @RequestParam(required = false) String mode) {
         checkWrite(table);
-        crud.delete(table, id);
+        crud.delete(table, id, mode);
         return Result.ok();
     }
 

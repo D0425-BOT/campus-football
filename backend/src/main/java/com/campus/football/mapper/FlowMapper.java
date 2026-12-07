@@ -9,9 +9,14 @@ import java.util.Map;
 public interface FlowMapper {
 
     // ---------- 资格审核（学院初审 -> 学校复核） ----------
-    @Update("UPDATE d11_qualification SET review_status = #{status}, update_time = NOW() "
-            + "WHERE id = #{id} AND review_status = 0 "
-            + "AND (#{collegeId} = 0 OR college_id = #{collegeId})")
+    /**
+     * 学院初审的数据范围以「学生账号真实归属」为准：d11_qualification.college_id 是提交时
+     * 冗余写入的历史字段，早期演示数据与账号 org_id 不一致时会串院。
+     */
+    @Update("UPDATE d11_qualification q LEFT JOIN d01_account a ON a.id = q.user_id "
+            + "SET q.review_status = #{status}, q.update_time = NOW() "
+            + "WHERE q.id = #{id} AND q.review_status = 0 "
+            + "AND (#{collegeId} = 0 OR COALESCE(a.org_id, q.college_id) = #{collegeId})")
     int collegeReview(@Param("id") long id, @Param("status") int status, @Param("collegeId") long collegeId);
 
     @Update("UPDATE d11_qualification SET school_review_status = #{status}, school_review_by = #{by}, "
@@ -23,10 +28,13 @@ public interface FlowMapper {
      * 资格申请列表。数据范围（需求 1-3 / Must have「数据权限」）：
      * collegeId > 0 时只看该学院（学院端），userId > 0 时只看本人（学生端），都为 0 表示学校端看全部。
      */
-    @Select("SELECT q.*, a.user_name AS student_name, c.college_name "
+    @Select("SELECT q.*, a.user_name AS student_name, a.org_id AS account_org_id, "
+            + "COALESCE(a.org_id, q.college_id) AS real_college_id, "
+            + "c.college_name, s.season_name "
             + "FROM d11_qualification q LEFT JOIN d01_account a ON a.id = q.user_id "
-            + "LEFT JOIN d04_college c ON c.id = q.college_id "
-            + "WHERE (#{collegeId} = 0 OR q.college_id = #{collegeId}) "
+            + "LEFT JOIN d04_college c ON c.id = COALESCE(a.org_id, q.college_id) "
+            + "LEFT JOIN d08_season s ON s.id = q.season_id "
+            + "WHERE (#{collegeId} = 0 OR COALESCE(a.org_id, q.college_id) = #{collegeId}) "
             + "AND (#{userId} = 0 OR q.user_id = #{userId}) ORDER BY q.id DESC")
     List<Map<String, Object>> qualificationDetail(@Param("collegeId") long collegeId, @Param("userId") long userId);
 
@@ -68,6 +76,37 @@ public interface FlowMapper {
             + "LEFT JOIN d15_schedule s ON s.id = ra.match_id "
             + "LEFT JOIN d06_venue v ON v.id = s.venue_id ORDER BY s.match_time, ra.id")
     List<Map<String, Object>> refereeAssignDetail();
+
+    /** 裁判指派列表按赛事过滤（eventId=0 查全部） */
+    @Select("SELECT ra.*, r.referee_no, a.user_name AS referee_name, s.match_no, s.match_time, v.venue_name "
+            + "FROM d16_referee_assign ra LEFT JOIN d07_referee r ON r.id = ra.referee_id "
+            + "LEFT JOIN d01_account a ON a.id = r.user_id "
+            + "LEFT JOIN d15_schedule s ON s.id = ra.match_id "
+            + "LEFT JOIN d06_venue v ON v.id = s.venue_id "
+            + "WHERE (#{eventId} = 0 OR s.event_id = #{eventId}) ORDER BY s.match_time, ra.id")
+    List<Map<String, Object>> refereeAssignDetailOfEvent(@Param("eventId") long eventId);
+
+    /** 一键指派工作台：某赛事全部赛程 + 主裁指派现状（每场最多一条主裁记录） */
+    @Select("SELECT s.id AS match_id, s.event_id, s.match_no, s.match_time, s.publish_status, s.round_no, "
+            + "ht.team_name AS home_name, at.team_name AS away_name, v.venue_name, "
+            + "ra.id AS assign_id, ra.assign_status, ra.assign_time, ra.confirm_deadline, ra.change_reason, "
+            + "r.referee_no AS main_referee_no, a.user_name AS main_referee_name "
+            + "FROM d15_schedule s "
+            + "LEFT JOIN d05_team ht ON ht.id = s.home_team_id "
+            + "LEFT JOIN d05_team at ON at.id = s.away_team_id "
+            + "LEFT JOIN d06_venue v ON v.id = s.venue_id "
+            + "LEFT JOIN d16_referee_assign ra ON ra.id = (SELECT MIN(x.id) FROM d16_referee_assign x "
+            + "   WHERE x.match_id = s.id AND x.role_type = 1) "
+            + "LEFT JOIN d07_referee r ON r.id = ra.referee_id "
+            + "LEFT JOIN d01_account a ON a.id = r.user_id "
+            + "WHERE (#{eventId} = 0 OR s.event_id = #{eventId}) ORDER BY s.match_time, s.id")
+    List<Map<String, Object>> assignPending(@Param("eventId") long eventId);
+
+    /** 裁判负载：按「裁判 + 比赛日期」统计已指派场次，用于负载均衡与同日上限校验 */
+    @Select("SELECT ra.referee_id AS referee_id, DATE(s.match_time) AS day_no, COUNT(*) AS cnt "
+            + "FROM d16_referee_assign ra JOIN d15_schedule s ON s.id = ra.match_id "
+            + "GROUP BY ra.referee_id, DATE(s.match_time)")
+    List<Map<String, Object>> refereeLoadByDay();
 
     // ---------- 赛况与成绩 ----------
     @Select("SELECT m.*, sc.score_status, sc.status_version, sc.home_score AS score_home, sc.away_score AS score_away, "

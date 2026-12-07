@@ -3,6 +3,7 @@ package com.campus.football.service;
 import com.campus.football.common.BizException;
 import com.campus.football.mapper.*;
 import com.campus.football.util.AuthContext;
+import com.campus.football.util.TimeUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +25,251 @@ public class ScheduleService {
 
     public List<Map<String, Object>> schedules(long eventId) { return biz.scheduleDetail(eventId); }
     public List<Map<String, Object>> assigns() { return flow.refereeAssignDetail(); }
+
+    /** 同日不连续执裁的最小间隔（分钟）；确认截止为指派后 24 小时 */
+    private static final int REF_GAP_MINUTES = 90;
+    private static final int CONFIRM_HOURS = 24;
+
+    /** 指派记录列表：补上中文状态、角色与来源批次，便于在列表里追溯 */
+    public List<Map<String, Object>> assigns(long eventId) {
+        List<Map<String, Object>> list = flow.refereeAssignDetailOfEvent(eventId);
+        for (Map<String, Object> r : list) {
+            r.put("batch_no", parseBatch(r.get("change_reason")));
+            r.put("status_text", statusText(((Number) r.getOrDefault("assign_status", 0)).intValue()));
+            r.put("role_text", roleText(((Number) r.getOrDefault("role_type", 0)).intValue()));
+        }
+        return list;
+    }
+
+    /** 一键指派工作台的「待指派事项」列表：赛程 + 主裁指派现状 + 风险提示 */
+    public List<Map<String, Object>> assignPending(long eventId) {
+        List<Map<String, Object>> list = flow.assignPending(eventId);
+        for (Map<String, Object> r : list) {
+            boolean assigned = r.get("assign_id") != null;
+            r.put("assigned", assigned);
+            r.put("pending", !assigned);
+            r.put("batch_no", parseBatch(r.get("change_reason")));
+            r.put("status_text", assigned
+                    ? statusText(((Number) r.getOrDefault("assign_status", 0)).intValue()) : "待指派");
+            List<String> blocked = new ArrayList<>();
+            if (TimeUtil.toLocalDateTime(r.get("match_time")) == null)
+                blocked.add("比赛时间为空，无法校验连执");
+            if (((Number) r.getOrDefault("publish_status", 0)).intValue() == 0)
+                blocked.add("赛程尚未发布，建议先发布再指派");
+            r.put("blocked", blocked);
+        }
+        return list;
+    }
+
+    /**
+     * 一键自动指派：按当前规则为「选中 / 筛选出的待指派场次」自动分配主裁。
+     * 逐条独立提交，单场失败不影响其它场次；每条都返回结果明细，整批共用一个批次号便于追溯。
+     */
+    public Map<String, Object> assignAuto(long eventId, List<Long> matchIds) {
+        if (eventId <= 0) throw new BizException("请先选择赛事");
+        Map<String, Object> event;
+        try { event = crud.get("d10_event", eventId); }
+        catch (Exception e) { throw new BizException("赛事 #" + eventId + " 不存在，请重新选择"); }
+
+        // 当前规则来自该赛事所属赛季的 d09_rule；同日上限为空表示不限（基线 v2 已取消上限）
+        Integer dailyLimit = null;
+        try {
+            Object v = rule.current(lng(event.get("season_id"))).get("referee_daily_limit");
+            if (v instanceof Number n && n.intValue() > 0) dailyLimit = n.intValue();
+        } catch (Exception ignored) { /* 规则缺失时按「不限」处理 */ }
+
+        List<Map<String, Object>> all = flow.assignPending(eventId);
+        Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Map<String, Object> r : all) byId.put(lng(r.get("match_id")), r);
+
+        List<String> warnings = new ArrayList<>();
+        Set<Long> selected = new LinkedHashSet<>();
+        if (matchIds == null || matchIds.isEmpty()) {
+            for (Map<String, Object> r : all)
+                if (r.get("assign_id") == null) selected.add(lng(r.get("match_id")));
+        } else {
+            int invalid = 0;
+            for (Long id : matchIds) {
+                if (id == null || !byId.containsKey(id)) { invalid++; continue; }
+                selected.add(id);
+            }
+            if (invalid > 0) warnings.add("已忽略 " + invalid + " 条不属于当前赛事的场次");
+        }
+        if (selected.isEmpty()) {
+            String prefix = warnings.isEmpty() ? "" : String.join("；", warnings) + "；";
+            throw new BizException(prefix + "当前没有待指派的比赛：所选赛事的赛程都已指派主裁，"
+                    + "或所选场次不属于当前赛事 / 筛选结果为空");
+        }
+
+        List<Map<String, Object>> refs = crud.list("d07_referee", new LinkedHashMap<>(), null,
+                Collections.emptyList(), "id asc", 200, 0);
+        if (refs.isEmpty())
+            throw new BizException("一键指派失败：裁判档案为空，请先在「赛季与基础数据 → 裁判档案」登记裁判");
+        // 补上裁判姓名，供结果反馈展示
+        for (Map<String, Object> r : refs) {
+            String name = "";
+            try {
+                Map<String, Object> acc = crud.get("d01_account", lng(r.get("user_id")));
+                name = String.valueOf(acc.getOrDefault("user_name", ""));
+            } catch (Exception ignored) { /* 账号缺失时留空，不影响指派 */ }
+            r.put("referee_name", name);
+        }
+
+        // 历史负载（含本批次之外所有已存在的指派）：用于同日上限校验与最终兜底排序
+        Map<String, Integer> dayLoad = new HashMap<>();
+        Map<Long, Integer> totalLoad = new HashMap<>();
+        for (Map<String, Object> l : flow.refereeLoadByDay()) {
+            long rid = lng(l.get("referee_id"));
+            int cnt = ((Number) l.getOrDefault("cnt", 0)).intValue();
+            dayLoad.merge(rid + "|" + String.valueOf(l.get("day_no")), cnt, Integer::sum);
+            totalLoad.merge(rid, cnt, Integer::sum);
+        }
+        // 本批次负载：排序时优先参考，保证「这一次一键指派」在 4 名裁判之间尽量均匀，
+        // 不会被历史累计场次把某位裁判长期压在队尾（历史负载只作为次要权重）。
+        Map<String, Integer> batchDayLoad = new HashMap<>();
+        Map<Long, Integer> batchTotalLoad = new HashMap<>();
+
+        String batch = newBatch();
+        List<Map<String, Object>> targets = new ArrayList<>();
+        for (Long id : selected) targets.add(byId.get(id));
+        targets.sort((a, b) -> {
+            String ta = String.valueOf(a.get("match_time") == null ? "" : a.get("match_time"));
+            String tb = String.valueOf(b.get("match_time") == null ? "" : b.get("match_time"));
+            int c = ta.compareTo(tb);
+            return c != 0 ? c : Long.compare(lng(a.get("match_id")), lng(b.get("match_id")));
+        });
+
+        List<Map<String, Object>> items = new ArrayList<>();
+        int assigned = 0, skipped = 0, failed = 0;
+        LocalDateTime now = LocalDateTime.now();
+        String assignTime = now.format(F), deadline = now.plusHours(CONFIRM_HOURS).format(F);
+
+        for (Map<String, Object> t : targets) {
+            long matchId = lng(t.get("match_id"));
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("match_id", matchId);
+            item.put("match_no", t.get("match_no"));
+            item.put("match_time", t.get("match_time"));
+
+            // 重复指派校验：已有主裁的场次直接跳过，不覆盖、不重复插入
+            if (t.get("assign_id") != null) {
+                skipped++;
+                item.put("status", "skipped");
+                item.put("referee_no", t.get("main_referee_no"));
+                item.put("reason", "该场次已有主裁「" + t.get("main_referee_no") + "」，避免重复指派");
+                items.add(item);
+                continue;
+            }
+            LocalDateTime mt = TimeUtil.toLocalDateTime(t.get("match_time"));
+            if (mt == null) {
+                failed++;
+                item.put("status", "failed");
+                item.put("reason", "失败：比赛时间为空或格式不正确，无法校验连执");
+                items.add(item);
+                continue;
+            }
+            String ts = TimeUtil.toDbString(mt);
+            String day = mt.toLocalDate().toString();
+
+            // 候选排序：本批次当日 → 本批次累计 → 历史当日 → 历史累计 → id
+            List<Map<String, Object>> pool = new ArrayList<>(refs);
+            pool.sort((x, y) -> {
+                long xid = lng(x.get("id")), yid = lng(y.get("id"));
+                int c = Integer.compare(batchDayLoad.getOrDefault(xid + "|" + day, 0),
+                        batchDayLoad.getOrDefault(yid + "|" + day, 0));
+                if (c != 0) return c;
+                c = Integer.compare(batchTotalLoad.getOrDefault(xid, 0), batchTotalLoad.getOrDefault(yid, 0));
+                if (c != 0) return c;
+                c = Integer.compare(dayLoad.getOrDefault(xid + "|" + day, 0),
+                        dayLoad.getOrDefault(yid + "|" + day, 0));
+                if (c != 0) return c;
+                c = Integer.compare(totalLoad.getOrDefault(xid, 0), totalLoad.getOrDefault(yid, 0));
+                if (c != 0) return c;
+                return Long.compare(xid, yid);
+            });
+
+            Map<String, Object> chosen = null;
+            String lastReason = "所有裁判都不满足当前规则";
+            for (Map<String, Object> cand : pool) {
+                long rid = lng(cand.get("id"));
+                Map<String, Object> same = new LinkedHashMap<>();
+                same.put("match_id", matchId); same.put("referee_id", rid); same.put("role_type", 1);
+                if (crud.count("d16_referee_assign", same, null, Collections.emptyList()) > 0) {
+                    lastReason = "该裁判已在本场指派"; continue;
+                }
+                // 冲突校验：同日两场间隔必须 ≥90 分钟（含本批次刚提交的前几场）
+                if (biz.refereeContinuous(rid, ts, matchId) > 0) {
+                    lastReason = "同日连执间隔不足 " + REF_GAP_MINUTES + " 分钟"; continue;
+                }
+                if (dailyLimit != null && dayLoad.getOrDefault(rid + "|" + day, 0) >= dailyLimit) {
+                    lastReason = "已达同日场次上限 " + dailyLimit + " 场"; continue;
+                }
+                chosen = cand; break;
+            }
+            if (chosen == null) {
+                failed++;
+                item.put("status", "failed");
+                item.put("reason", "失败：无可用裁判（" + lastReason + "）");
+                items.add(item);
+                continue;
+            }
+
+            long rid = lng(chosen.get("id"));
+            try {
+                Map<String, Object> d = new LinkedHashMap<>();
+                d.put("match_id", matchId);
+                d.put("referee_id", rid);
+                d.put("role_type", 1);
+                d.put("assign_status", 0);   // 待裁判确认
+                d.put("assign_time", assignTime);
+                d.put("confirm_deadline", deadline);
+                d.put("change_reason", "一键自动指派｜批次 " + batch + "｜规则：同日连执≥"
+                        + REF_GAP_MINUTES + "分钟、按当前负载均衡");
+                Map<String, Object> created = crud.create("d16_referee_assign", d);
+                long assignId = lng(created.get("id"));
+                dayLoad.merge(rid + "|" + day, 1, Integer::sum);
+                totalLoad.merge(rid, 1, Integer::sum);
+                batchDayLoad.merge(rid + "|" + day, 1, Integer::sum);
+                batchTotalLoad.merge(rid, 1, Integer::sum);
+                boolean todo = createAssignTodo(chosen, assignId, batch, deadline);
+                assigned++;
+                item.put("status", "assigned");
+                item.put("referee_no", chosen.get("referee_no"));
+                item.put("referee_name", chosen.get("referee_name"));
+                item.put("assign_id", assignId);
+                item.put("assign_status", 0);
+                item.put("todo_created", todo);
+                item.put("reason", "");
+            } catch (Exception e) {
+                failed++;
+                item.put("status", "failed");
+                item.put("referee_no", chosen.get("referee_no"));
+                item.put("reason", "失败：写入指派记录被拦下（" + brief(e.getMessage()) + "）");
+            }
+            items.add(item);
+        }
+
+        Map<String, Object> ruleInfo = new LinkedHashMap<>();
+        ruleInfo.put("role", "主裁");
+        ruleInfo.put("gap_minutes", REF_GAP_MINUTES);
+        ruleInfo.put("daily_limit", dailyLimit == null ? "不限" : dailyLimit);
+        ruleInfo.put("confirm_hours", CONFIRM_HOURS);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("batch", batch);
+        res.put("event_id", eventId);
+        res.put("event_name", event.get("event_name"));
+        res.put("total", items.size());
+        res.put("assigned", assigned);
+        res.put("skipped", skipped);
+        res.put("failed", failed);
+        res.put("rule", ruleInfo);
+        res.put("items", items);
+        res.put("warnings", warnings);
+        res.put("msg", "一键指派完成：成功 " + assigned + " 场，跳过 " + skipped + " 场，失败 "
+                + failed + " 场（批次 " + batch + "）");
+        return res;
+    }
 
     // ---------- 参赛队伍维护（抽签前置） ----------
     /** 列出该赛事已通过报名的队伍，标记是否已入组 */
@@ -201,6 +447,60 @@ public class ScheduleService {
         d.put("assign_status", 0);
         d.put("change_reason", "");
         return crud.create("d16_referee_assign", d);
+    }
+
+    /** 指派成功后给裁判账号生成一条「确认执裁任务」待办；失败只降级为提示，不影响指派本身 */
+    private boolean createAssignTodo(Map<String, Object> referee, long assignId, String batch, String deadline) {
+        long userId = lng(referee.get("user_id"));
+        if (userId <= 0) return false;
+        try {
+            Map<String, Object> d = new LinkedHashMap<>();
+            d.put("todo_no", "T" + batch + "-" + assignId);
+            d.put("receiver_id", userId);
+            d.put("biz_type", 1);
+            d.put("biz_id", assignId);
+            d.put("todo_status", 0);
+            d.put("due_time", deadline);
+            crud.create("d38_todo", d);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private static String newBatch() {
+        return "A" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("MMddHHmmss"))
+                + UUID.randomUUID().toString().replace("-", "").substring(0, 4);
+    }
+
+    private static String parseBatch(Object reason) {
+        if (reason == null) return "";
+        String s = String.valueOf(reason);
+        int i = s.indexOf("批次 ");
+        if (i < 0) return "";
+        String rest = s.substring(i + 3);
+        int end = rest.indexOf("｜");
+        return (end < 0 ? rest : rest.substring(0, end)).trim();
+    }
+
+    private static String statusText(int s) {
+        return s == 1 ? "已确认" : s == 2 ? "申请变更" : "待确认";
+    }
+
+    private static String roleText(int r) {
+        return r == 1 ? "主裁" : r == 2 ? "助理裁判" : r == 3 ? "第四官员" : ("角色" + r);
+    }
+
+    private static String brief(String s) {
+        if (s == null || s.isBlank()) return "请检查数据";
+        String v = s.replaceAll("\\s+", " ").trim();
+        return v.length() > 80 ? v.substring(0, 80) + "…" : v;
+    }
+
+    private static long lng(Object o) {
+        if (o == null) return 0;
+        if (o instanceof Number n) return n.longValue();
+        try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return 0; }
     }
 
     private static String normalize(String s) {

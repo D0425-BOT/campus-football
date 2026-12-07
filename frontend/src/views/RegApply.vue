@@ -4,9 +4,26 @@
     <h3>报名 → 资格审核 → 名单报送审批</h3>
     <PageTip text="名单须 11–20 人，经学院初审、学校复核后锁定。" />
     <div class="toolbar">
-      <el-button v-if="can('qual.apply')" type="primary" @click="applyDlg = true">{{ canResubmit ? '重新提交参赛资格申请' : '提交参赛资格申请' }}</el-button>
+      <el-button v-if="can('qual.apply')" type="primary"
+                 :disabled="qualStatus && qualStatus.can_apply === false"
+                 @click="applyDlg = true">
+        {{ qualStatus && qualStatus.can_apply === false ? '资格申请已提交（不可重复）' : (canResubmit ? '重新提交参赛资格申请' : '提交参赛资格申请') }}
+      </el-button>
       <el-button @click="loadAll">刷新</el-button>
+      <span v-if="is('STUDENT') && qualStatus" class="muted">当前赛季 {{ qualStatus.season_name }}</span>
     </div>
+  </div>
+
+  <!-- 我的参赛资格：审核状态与报名资格按同一个赛季口径展示 -->
+  <div class="card" v-if="is('STUDENT') && qualStatus">
+    <h3>我的参赛资格</h3>
+    <el-alert :type="qualAlertType" :closable="false" show-icon>
+      <template #title>{{ qualStatus.season_name }} ｜ {{ qualStatus.status_text }}</template>
+      <div style="line-height:1.7">
+        {{ qualStatus.hint }}
+        <span v-if="qualStatus.latest" class="muted">｜最近一次申请 {{ qualStatus.latest.apply_no }}（{{ qualStatus.latest.season_id }}）</span>
+      </div>
+    </el-alert>
   </div>
 
   <div class="card">
@@ -62,7 +79,7 @@
         <template #default="{row}"><el-tag size="small" :type="row.locked ? 'info' : 'success'">{{ row.locked ? '已锁定' : '可编辑' }}</el-tag></template>
       </el-table-column>
     </el-table>
-    <el-button v-if="can('roster.add')" style="margin-top:10px" size="small" @click="addDlg = true" :disabled="!teamId">添加球员</el-button>
+    <el-button v-if="can('roster.add')" style="margin-top:10px" size="small" @click="openAdd" :disabled="!teamId">添加球员</el-button>
   </div>
 
   <div class="card">
@@ -104,10 +121,23 @@
     <template #footer><el-button @click="applyDlg=false">取消</el-button><el-button type="primary" @click="doApply">提交</el-button></template>
   </el-dialog>
 
-  <el-dialog v-if="can('roster.add')" v-model="addDlg" title="添加球员到名单" width="460px">
+  <el-dialog v-if="can('roster.add')" v-model="addDlg" title="添加球员到名单" width="560px">
     <el-form :model="addForm" label-width="110px">
-      <el-form-item label="选择球员"><el-input-number v-model="addForm.user_id" :min="1" style="width:100%" placeholder="填写球员账号"/></el-form-item>
-      <el-form-item label="球衣号"><el-input v-model="addForm.jersey_no" /></el-form-item>
+      <el-form-item label="选择球员">
+        <el-select v-model="addForm.user_ids" multiple filterable collapse-tags collapse-tags-tooltip
+                   style="width:100%" placeholder="按姓名或学号搜索，可一次多选">
+          <el-option v-for="p in players" :key="p.id" :value="p.id"
+                     :label="p.user_name + '（' + p.account_no + '）· ' + p.qual_status"
+                     :disabled="p.used">
+            <span>{{ p.user_name }}（{{ p.account_no }}）</span>
+            <span style="float:right;color:#909399;font-size:12px">{{ p.used ? '已在本赛事名单' : p.qual_status }}</span>
+          </el-option>
+        </el-select>
+        <div class="muted" style="line-height:1.6">仅显示可添加的球员；已在本赛事名单中的球员不可再选。</div>
+      </el-form-item>
+      <el-form-item label="起始球衣号">
+        <el-input v-model="addForm.jersey_no" placeholder="留空则从 1 起自动分配未占用的号码" />
+      </el-form-item>
       <el-form-item label="位置"><el-input v-model="addForm.position" /></el-form-item>
     </el-form>
     <template #footer><el-button @click="addDlg=false">取消</el-button><el-button type="primary" @click="doAdd">添加</el-button></template>
@@ -122,7 +152,12 @@ import request from '../api/request'
 import { can, is, roleName } from '../utils/perm'
 
 const quals = ref([]), regs = ref([]), roster = ref([]), teams = ref([])
-const seasons = ref([]), events = ref([])
+const seasons = ref([]), events = ref([]), players = ref([])
+const qualStatus = ref(null)
+const qualAlertType = computed(() => {
+  const st = qualStatus.value?.status
+  return st === 'passed' ? 'success' : st === 'returned' ? 'error' : st === 'pending' ? 'warning' : 'info'
+})
 const teamId = ref(1), eventId = ref(null), seasonId = ref(null)
 const applyDlg = ref(false), addDlg = ref(false), applyRef = ref()
 const applyForm = reactive({ season_id: null, physical_ok: 1, insurance_ok: 1 })
@@ -131,7 +166,7 @@ const applyRules = {
   physical_ok:[{required:true,message:'请选择',trigger:'change'}],
   insurance_ok:[{required:true,message:'请选择',trigger:'change'}]
 }
-const addForm = reactive({ user_id: 1001, jersey_no: '99', position: '中场' })
+const addForm = reactive({ user_ids: [], jersey_no: '', position: '中场' })
 // 初审或复核退回后，允许复用原申请重新提交（后端有则更新、无则新增）
 const canResubmit = computed(() => quals.value.some(q =>
   Number(q.review_status) === 2 || Number(q.school_review_status) === 2))
@@ -157,10 +192,21 @@ async function loadMeta() {
     seasonId.value = cur?.season_id ?? seasonId.value
   }
 }
-function onEventChange() {
+async function loadQualStatus() {
+  try {
+    qualStatus.value = await request.get('/m03/qualification-status', { params: { eventId: eventId.value } }) || null
+  } catch (e) { qualStatus.value = null }
+}
+async function loadPlayers() {
+  try {
+    players.value = await request.get('/m03/eligible-players', { params: { eventId: eventId.value } }) || []
+  } catch (e) { players.value = [] }
+}
+async function onEventChange() {
   const cur = events.value.find(e => e.id === eventId.value)
   seasonId.value = cur?.season_id ?? null
-  loadRoster()
+  if (is('STUDENT')) await loadQualStatus()
+  await loadRoster()
 }
 async function loadAll() {
   await loadMeta()
@@ -169,10 +215,20 @@ async function loadAll() {
     request.get('/data/d05_team', { params: { size: 100 } })
   ])
   quals.value = q || []; regs.value = r || []; teams.value = t?.rows || []
+  if (is('STUDENT')) await loadQualStatus()
   await loadRoster()
 }
 async function loadRoster() {
-  roster.value = await request.get('/m03/roster', { params: { teamId: teamId.value, eventId: eventId.value } }) || []
+  const [r] = await Promise.allSettled([
+    request.get('/m03/roster', { params: { teamId: teamId.value, eventId: eventId.value } }),
+    can('roster.add') ? loadPlayers() : Promise.resolve()
+  ])
+  roster.value = r.status === 'fulfilled' ? (r.value || []) : []
+}
+function openAdd() {
+  addForm.user_ids = []; addForm.jersey_no = ''; addForm.position = '中场'
+  loadPlayers()
+  addDlg.value = true
 }
 async function review(row, stage, status) {
   await request.post('/m03/qualification/' + (stage === 'college' ? 'college-review' : 'school-review'),
@@ -195,7 +251,7 @@ async function doApply() {
   await applyRef.value.validate(async ok => {
     if (!ok) return
     const r = await request.post('/m03/qualification/apply', {
-      season_id: applyForm.season_id,
+      ...applyForm, event_id: eventId.value,
       physical_ok: applyForm.physical_ok,
       insurance_ok: applyForm.insurance_ok
     })
@@ -203,15 +259,50 @@ async function doApply() {
   })
 }
 async function doAdd() {
-  if (!addForm.user_id || addForm.user_id < 1) { ElMessage.warning('请选择有效的球员账号'); return }
-  const jersey = Number(addForm.jersey_no)
-  if (!Number.isInteger(jersey) || jersey < 1 || jersey > 99) {
-    ElMessage.warning('球衣号须为 1–99 的整数')
+  const ids = Array.isArray(addForm.user_ids) ? addForm.user_ids : []
+  if (!ids.length) { ElMessage.warning('请至少选择一名球员'); return }
+  if (!teamId.value) { ElMessage.warning('请先选择本院队伍'); return }
+  if (roster.value.length + ids.length > 20) {
+    ElMessage.warning(`名单上限 20 人，当前 ${roster.value.length} 人，本次最多再添加 ${20 - roster.value.length} 人`)
     return
   }
-  if (roster.value.length >= 20) { ElMessage.warning('名单已达 20 人上限'); return }
-  await request.post('/m03/roster/add', { ...addForm, jersey_no: jersey, team_id: teamId.value, event_id: eventId.value, season_id: seasonId.value })
-  ElMessage.success('添加成功'); addDlg.value = false; loadRoster()
+  let start = 0
+  if (addForm.jersey_no !== '' && addForm.jersey_no != null) {
+    start = Number(addForm.jersey_no)
+    if (!Number.isInteger(start) || start < 1 || start > 99) {
+      ElMessage.warning('起始球衣号须为 1–99 的整数，或留空自动分配')
+      return
+    }
+  }
+  const used = new Set(roster.value.map(r => String(r.jersey_no)))
+  let cursor = start > 0 ? start : 1
+  const allocJersey = () => {
+    while (cursor <= 99 && used.has(String(cursor))) cursor++
+    if (cursor > 99) return null
+    const v = cursor++
+    used.add(String(v))
+    return v
+  }
+  let ok = 0
+  const failed = []
+  for (const uid of ids) {
+    const jersey = allocJersey()
+    if (jersey == null) { failed.push('球衣号 1–99 已用尽'); break }
+    try {
+      await request.post('/m03/roster/add', {
+        user_id: uid, jersey_no: jersey, position: addForm.position || '中场',
+        team_id: teamId.value, event_id: eventId.value, season_id: seasonId.value
+      })
+      ok++
+    } catch (e) {
+      failed.push(`球员 #${uid}：${e?.msg || e?.message || '添加失败'}`)
+    }
+  }
+  addDlg.value = false
+  addForm.user_ids = []
+  await loadRoster()
+  if (!failed.length) ElMessage.success(`已添加 ${ok} 名球员`)
+  else ElMessage.warning(`成功 ${ok} 名，失败 ${failed.length} 名：${failed.slice(0, 2).join('；')}`)
 }
 onMounted(loadAll)
 </script>

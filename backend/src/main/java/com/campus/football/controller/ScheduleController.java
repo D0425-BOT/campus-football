@@ -60,13 +60,38 @@ public class ScheduleController {
     }
 
     @GetMapping("/assigns")
-    public Result<?> assigns() { return Result.ok(service.assigns()); }
+    public Result<?> assigns(@RequestParam(defaultValue = "0") long eventId) {
+        return Result.ok(service.assigns(eventId));
+    }
+
+    /** 一键指派工作台：赛程 + 主裁指派现状 + 风险提示 */
+    @GetMapping("/assign-pending")
+    public Result<?> assignPending(@RequestParam(defaultValue = "0") long eventId) {
+        return Result.ok(service.assignPending(eventId));
+    }
+
+    /** 一键指派：按当前规则自动分配主裁，逐条返回结果明细与批次号 */
+    @PostMapping("/assign-auto")
+    public Result<?> assignAuto(@RequestBody Map<String, Object> body) {
+        Perm.require("sch.assign");
+        return Result.ok(service.assignAuto(num(body.get("event_id")), idList(body.get("match_ids"))));
+    }
 
     @PostMapping("/assign")
     public Result<?> assign(@RequestBody Map<String, Object> body) {
         Perm.require("sch.assign");
         return Result.ok(service.assign(num(body.get("match_id")), num(body.get("referee_id")),
                 numInt(body.get("role_type")) == 0 ? 1 : numInt(body.get("role_type"))));
+    }
+
+    private static List<Long> idList(Object o) {
+        if (!(o instanceof List<?> list)) return Collections.emptyList();
+        List<Long> out = new ArrayList<>();
+        for (Object x : list) {
+            if (x == null) continue;
+            try { out.add(Long.parseLong(String.valueOf(x))); } catch (Exception ignored) { /* 忽略非法 id */ }
+        }
+        return out;
     }
 
     private static long num(Object o) { try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return 0; } }

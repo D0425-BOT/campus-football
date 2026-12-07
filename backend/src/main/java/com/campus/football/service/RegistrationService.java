@@ -27,10 +27,170 @@ public class RegistrationService {
         return flow.qualificationDetail(com.campus.football.util.AuthContext.collegeScope(),
                                         com.campus.football.util.AuthContext.userScope());
     }
+    /**
+     * 报名页「我的参赛资格」状态汇总。
+     *
+     * 异常背景：资格审核列表按「本人 / 本院」范围返回全部历史申请（含上赛季两级通过的），
+     * 而可选球员列表原来只按「当前赛事所属赛季」查 d11_qualification，查不到就一律标
+     * 「未提交资格申请」——于是出现「审核状态已通过、报名界面却说未提交」的自相矛盾。
+     * 这里统一口径：以当前赛事赛季为准，同时把历史赛季结果带出来，让前端准确提示
+     * 「上赛季已通过 / 本赛季需重新申请」，而不是笼统误报未提交。
+     */
+    public Map<String, Object> qualificationStatus(long eventId) {
+        long seasonId = seasonOfEvent(eventId, currentSeasonId());
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("season_id", seasonId);
+        try {
+            Map<String, Object> season = crud.get("d08_season", seasonId);
+            res.put("season_name", season == null ? "" : String.valueOf(season.getOrDefault("season_name", "")));
+        } catch (Exception ignored) { res.put("season_name", ""); }
+        Long org = AuthContext.orgId();
+        res.put("account_org_id", org);
+        String collegeName = "";
+        if (org != null) {
+            try {
+                Map<String, Object> college = crud.get("d04_college", org);
+                if (college != null) collegeName = String.valueOf(college.getOrDefault("college_name", ""));
+            } catch (Exception ignored) { /* 学院名称只用于展示，取不到不影响状态判定 */ }
+        }
+        res.put("college_name", collegeName);
+        res.put("applicable", AuthContext.is("STUDENT"));
+        if (!AuthContext.is("STUDENT")) return res;
+
+        long uid = AuthContext.userId() == null ? 0 : AuthContext.userId();
+        List<Map<String, Object>> all = uid > 0 ? qualificationRowsOf(uid) : Collections.emptyList();
+        Map<String, Object> current = null, latest = null;
+        for (Map<String, Object> q : all) {
+            if (latest == null) latest = q;
+            if (lng(q.get("season_id"), 0) == seasonId) { current = q; break; }
+        }
+        String status, statusText, hint;
+        boolean canApply;
+        if (current != null) {
+            int first = intOf(current.get("review_status"), 0);
+            int school = intOf(current.get("school_review_status"), 0);
+            if (first == 1 && school == 1) {
+                status = "passed"; statusText = "资格已通过";
+                hint = "本赛季资格审核两级已通过，无需重复提交"; canApply = false;
+            } else if (first == 2 || school == 2) {
+                status = "returned"; statusText = "资格被退回";
+                hint = "本赛季申请被退回，可修正后重新提交"; canApply = true;
+            } else {
+                status = "pending"; statusText = "资格审核中";
+                hint = "本赛季申请已提交，等待学院初审 / 学校复核"; canApply = false;
+            }
+        } else if (latest != null) {
+            int first = intOf(latest.get("review_status"), 0);
+            int school = intOf(latest.get("school_review_status"), 0);
+            long oldSeason = lng(latest.get("season_id"), 0);
+            if (first == 1 && school == 1) {
+                status = "history_passed"; statusText = "上赛季资格已通过";
+                hint = "你此前赛季的资格审核已通过；资格按赛季重新计算，"
+                        + "当前赛事属于新赛季，需重新提交本赛季申请";
+            } else {
+                status = "history_other"; statusText = "本赛季尚未提交";
+                hint = "当前赛季还没有申请记录，请提交参赛资格申请";
+            }
+            canApply = true;
+        } else {
+            status = "none"; statusText = "未提交资格申请";
+            hint = "当前赛季还没有提交过资格申请"; canApply = true;
+        }
+        res.put("status", status);
+        res.put("status_text", statusText);
+        res.put("hint", hint);
+        res.put("can_apply", canApply);
+        res.put("current", briefQual(current));
+        res.put("latest", briefQual(latest));
+        return res;
+    }
+
+    private List<Map<String, Object>> qualificationRowsOf(long userId) {
+        Map<String, Object> cond = new LinkedHashMap<>();
+        cond.put("user_id", userId);
+        return crud.list("d11_qualification", cond, null, Collections.emptyList(), "id desc", 200, 0);
+    }
+
+    private static Map<String, Object> briefQual(Map<String, Object> q) {
+        if (q == null) return null;
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("apply_no", q.get("apply_no"));
+        m.put("season_id", q.get("season_id"));
+        m.put("college_id", q.get("college_id"));
+        m.put("review_status", q.get("review_status"));
+        m.put("school_review_status", q.get("school_review_status"));
+        return m;
+    }
+
     public List<Map<String, Object>> registrations() {
         return flow.registrationDetail(com.campus.football.util.AuthContext.collegeScope());
     }
     public List<Map<String, Object>> roster(long teamId, long eventId) { return biz.rosterDetail(teamId, eventId); }
+
+    /**
+     * 报名页「添加球员」下拉的数据源。
+     * 账号表按权限矩阵只有学校端可读（Perm.SCHOOL_ONLY_READ），不能让前端直接拉 /data/d01_account；
+     * 这里在业务层按 AuthContext 的数据范围过滤：学院端只返回本院学生球员，学校端返回全部。
+     * 只回传报名所需的最小字段（绝不回传 password_hash），并标注资格审核状态、标出本赛事已占用的球员，
+     * 避免用户选到无效账号或撞「同一赛季只能代表一支队伍」的校验。
+     */
+    public List<Map<String, Object>> eligiblePlayers(long eventId) {
+        if (!AuthContext.is("SCHOOL", "COLLEGE"))
+            throw new BizException(403, "无权查看可选球员列表");
+        long scope = AuthContext.collegeScope();
+        long seasonId = seasonOfEvent(eventId, 1);
+
+        Map<String, Object> cond = new LinkedHashMap<>();
+        cond.put("default_role", 5);                  // 5 = 学生球员
+        if (scope > 0) cond.put("org_id", scope);     // 学院端只看本院
+        List<Map<String, Object>> accounts = crud.list("d01_account", cond, null,
+                Collections.emptyList(), "id", 500, 0);
+
+        // 资格状态按「当前赛事赛季优先、历史赛季回退」判定。
+        // 旧实现只查 season_id = 当前赛事赛季：新赛季赛事下所有历史申请都查不到，
+        // 于是明明两级已通过的学生也被一律标成「未提交资格申请」，与资格审核列表相互矛盾。
+        List<Map<String, Object>> allQuals = crud.list("d11_qualification", new LinkedHashMap<>(), null,
+                Collections.emptyList(), "id desc", 2000, 0);
+        Map<Long, Map<String, Object>> currentByUser = new HashMap<>(), latestByUser = new HashMap<>();
+        for (Map<String, Object> q : allQuals) {
+            long uid = lng(q.get("user_id"), 0);
+            if (uid <= 0) continue;
+            latestByUser.putIfAbsent(uid, q);
+            if (lng(q.get("season_id"), 0) == seasonId) currentByUser.putIfAbsent(uid, q);
+        }
+
+        // 本赛事已被任何队伍占用的球员：提前禁用，避免用户选完才被跨队/重复校验拦下
+        Map<String, Object> rCond = new LinkedHashMap<>();
+        rCond.put("event_id", eventId);
+        List<Map<String, Object>> usedRows = crud.list("d13_roster", rCond, null,
+                Collections.emptyList(), "id", 500, 0);
+        Set<Long> used = new HashSet<>();
+        for (Map<String, Object> r : usedRows)
+            used.add(((Number) r.getOrDefault("user_id", 0)).longValue());
+
+        List<Map<String, Object>> res = new ArrayList<>();
+        for (Map<String, Object> a : accounts) {
+            long uid = ((Number) a.getOrDefault("id", 0)).longValue();
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", uid);
+            row.put("account_no", a.get("account_no"));
+            row.put("user_name", a.get("user_name"));
+            row.put("org_id", a.get("org_id"));
+            Map<String, Object> q = currentByUser.get(uid);
+            String qualStatus;
+            if (q != null) {
+                qualStatus = qualText(q) + "（本赛季）";
+            } else {
+                Map<String, Object> old = latestByUser.get(uid);
+                if (old == null) qualStatus = "未提交资格申请";
+                else qualStatus = qualText(old) + "（此前赛季，本赛季需重新申请）";
+            }
+            row.put("qual_status", qualStatus);
+            row.put("used", used.contains(uid));
+            res.add(row);
+        }
+        return res;
+    }
 
     /** 学院端只能操作本院队伍（collegeScope=0 表示学校端，跳过） */
     private void assertMyTeam(long teamId) {
@@ -45,34 +205,67 @@ public class RegistrationService {
     /** 学生提交参赛资格申请 */
     @Transactional
     public Map<String, Object> apply(Map<String, Object> body) {
-        long seasonId = lng(body.get("season_id"), 0);
-        if (seasonId <= 0) throw new BizException("资格申请被拦下：请选择赛季后再提交");
+        // 赛季口径与报名页一致：优先由当前赛事推导，其次沿用显式 season_id（兼容官方验证脚本），
+        // 最后取当前启用赛季。原来写死 1，新赛季赛事下提交的申请永远挂在旧赛季，
+        // 导致「审核已通过」与「未提交资格申请」两套状态永远对不上。
+        long eventId = lng(body.get("event_id"), 0);
+        long seasonId;
+        if (eventId > 0) {
+            seasonId = seasonOfEvent(eventId, lng(body.get("season_id"), currentSeasonId()));
+        } else {
+            long s = lng(body.get("season_id"), 0);
+            seasonId = s > 0 ? s : currentSeasonId();
+        }
         long userId = AuthContext.userId() == null ? lng(body.get("user_id"), 5) : AuthContext.userId();
-        long collegeId = AuthContext.orgId() == null ? lng(body.get("college_id"), 1) : AuthContext.orgId();
-        // 学院编号必须由服务端归属决定，且必须在学院表中存在（防止前端伪造不存在的 college_id）
-        if (biz.collegeExists(collegeId) == 0)
-            throw new BizException("资格申请被拦下：所属学院无效，请重新选择");
+        // 所属学院一律以「账号表真实归属」为准，绝不接受前端传入的 college_id。
+        // 早期演示数据把 college_id 按 1..8 顺序写，学生账号却全部属于信息学院，
+        // 于是「信息队球员02」的申请被显示成「经济管理学院」；退回后重新提交时
+        // 旧实现复用原记录又不改 college_id，错误学院被永久固化。
+        Long org = AuthContext.orgId();
+        if (org == null) {
+            try {
+                Map<String, Object> acct = crud.get("d01_account", userId);
+                Object o = acct == null ? null : acct.get("org_id");
+                if (o != null) org = ((Number) o).longValue();
+            } catch (Exception ignored) { /* 下面统一给出明确提示 */ }
+        }
+        if (org == null || biz.collegeExists(org) == 0)
+            throw new BizException("资格申请被拦下：当前账号未绑定有效所属学院，请联系学校端在「账号与身份」中维护");
+        long collegeId = org;
         int physicalOk = intOf(body.get("physical_ok"), 1);
         int insuranceOk = intOf(body.get("insurance_ok"), 1);
         if (physicalOk != 1 || insuranceOk != 1)
             throw new BizException("资格申请被拦下：体检结论或保险有效期未通过，请补传 6 个月内材料");
-
-        // 四端改进第 15 条：同一赛季同一学生只有一条申请；初审 / 复核退回后允许补材料重新提交
-        Map<String, Object> old = biz.findQualification(seasonId, userId);
-        if (old != null) {
+        // d11_qualification 上有 (season_id, user_id) 唯一键：同一学生同一赛季只能有一条申请。
+        // 先查重再落库，避免撞库后被笼统报成「编号重复，请换一个编号」（apply_no 由服务端生成，用户换不了）。
+        Map<String, Object> dup = new LinkedHashMap<>();
+        dup.put("season_id", seasonId);
+        dup.put("user_id", userId);
+        List<Map<String, Object>> existing = crud.list("d11_qualification", dup, null,
+                Collections.emptyList(), "id desc", 1, 0);
+        if (!existing.isEmpty()) {
+            Map<String, Object> old = existing.get(0);
             int first = ((Number) old.getOrDefault("review_status", 0)).intValue();
             int school = ((Number) old.getOrDefault("school_review_status", 0)).intValue();
-            if (first != 2 && school != 2)
-                throw new BizException("资格申请被拦下：本赛季申请已提交（学院初审或学校复核退回后才可重新提交）");
+            String oldNo = String.valueOf(old.get("apply_no"));
+            if (first != 2 && school != 2) {
+                throw new BizException("资格申请被拦下：本赛季已提交过申请（编号 " + oldNo
+                        + "，" + reviewStatusText(first, school)
+                        + "），不可重复提交；若申请被退回，可在此重新提交");
+            }
+            // 初审或学校复核被退回：复用原记录重新提交（换发新编号、重置审核状态），
+            // 不新增行，既不撞唯一键，也保留「被退回后重新申请」的业务闭环。
             Map<String, Object> patch = new LinkedHashMap<>();
-            patch.put("college_id", collegeId);
+            patch.put("apply_no", NoGen.of("Q"));
+            patch.put("season_id", seasonId);      // 归一到当前赛事赛季
+            patch.put("college_id", collegeId);     // 顺带纠正历史申请里写错 / 串院的学院归属
             patch.put("physical_ok", physicalOk);
             patch.put("insurance_ok", insuranceOk);
             patch.put("review_status", 0);
             patch.put("school_review_status", 0);
-            crud.update("d11_qualification", ((Number) old.get("id")).longValue(), patch);
-            Map<String, Object> res = crud.get("d11_qualification", ((Number) old.get("id")).longValue());
-            res.put("tip", "已重新提交，审核状态回到待初审；原申请编号保持不变");
+            Map<String, Object> res = crud.update("d11_qualification",
+                    ((Number) old.get("id")).longValue(), patch);
+            res.put("tip", "原申请（编号 " + oldNo + "）已被退回，已重新提交，等待学院初审");
             return res;
         }
 
@@ -86,6 +279,15 @@ public class RegistrationService {
         d.put("review_status", 0);
         d.put("school_review_status", 0);
         return crud.create("d11_qualification", d);
+    }
+
+    /** 资格申请状态文案：重复提交时给出准确、可操作的提示 */
+    private static String reviewStatusText(int first, int school) {
+        if (first == 0) return "等待学院初审";
+        if (first == 2) return "学院初审退回";
+        if (school == 2) return "学校复核退回";
+        if (school == 0) return "学院初审通过，等待学校复核";
+        return "两级审核已通过";
     }
 
     /** 学院初审：只能审本院、未审过的，且不能越级 */
@@ -185,9 +387,8 @@ public class RegistrationService {
     public Map<String, Object> addRosterPlayer(Map<String, Object> body) {
         long teamId = lng(body.get("team_id"), 0), eventId = lng(body.get("event_id"), 0);
         long userId = lng(body.get("user_id"), 0);
-        long seasonId = lng(body.get("season_id"), 0);
+        long seasonId = seasonOfEvent(eventId, lng(body.get("season_id"), 0));
         if (teamId <= 0 || eventId <= 0 || userId <= 0) throw new BizException("队伍、赛事、球员不能为空");
-        if (seasonId <= 0) throw new BizException("添加被拦下：请确认赛事所属赛季");
         assertMyTeam(teamId);
         crud.assertEventOpen(eventId);
         int count = biz.rosterCount(teamId, eventId);
@@ -214,6 +415,39 @@ public class RegistrationService {
         d.put("school_review_status", 0);
         d.put("locked", 0);
         return crud.create("d13_roster", d);
+    }
+
+    /** 当前启用赛季：取 status=1 中 id 最大的一条（新建赛季即最新），无则兜底赛季 1 */
+    private long currentSeasonId() {
+        Map<String, Object> cond = new LinkedHashMap<>();
+        cond.put("status", 1);
+        List<Map<String, Object>> list = crud.list("d08_season", cond, null,
+                Collections.emptyList(), "id desc", 1, 0);
+        return list.isEmpty() ? 1 : lng(list.get(0).get("id"), 1);
+    }
+
+    /** 资格状态文案：两级通过 / 退回 / 待审，与报名页标签保持同一套语义 */
+    private static String qualText(Map<String, Object> q) {
+        int first = intOf(q.get("review_status"), 0);
+        int school = intOf(q.get("school_review_status"), 0);
+        if (first == 1 && school == 1) return "资格已通过";
+        if (first == 2 || school == 2) return "资格被退回";
+        return "资格待审";
+    }
+
+    /**
+     * 赛季以赛事表 d10_event.season_id 为准：新建赛季/赛事后，名单报送与添加球员
+     * 不能因为前端漏传或写死 season_id=1 而把数据挂到旧赛季（赛季—赛事关联断链）。
+     */
+    private long seasonOfEvent(long eventId, long fallback) {
+        if (eventId > 0) {
+            try {
+                Map<String, Object> e = crud.get("d10_event", eventId);
+                long s = lng(e.get("season_id"), 0);
+                if (s > 0) return s;
+            } catch (Exception ignored) { /* 赛事不存在时沿用兜底值 */ }
+        }
+        return fallback > 0 ? fallback : 1;
     }
 
     static long lng(Object o, long def) { try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return def; } }

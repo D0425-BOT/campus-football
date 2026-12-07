@@ -26,7 +26,7 @@ INSERT IGNORE INTO `d05_team` (`id`,`team_no`,`team_name`,`college_id`,`season_i
 (7,'TEAM007','理学院足球队',7,1,NULL,NULL),
 (8,'TEAM008','法学院足球队',8,1,NULL,NULL),
 (9,'TEAM009','医学院足球队',9,1,NULL,NULL),
-(10,'TEAM010','信息学院二队',1,1,NULL,NULL);
+(10,'TEAM010','工商学院足球队',10,1,NULL,NULL);
 
 INSERT IGNORE INTO `d01_account` (`id`,`account_no`,`user_name`,`phone`,`password_hash`,`default_role`,`org_id`,`account_status`) VALUES
 (1001,'STU1001','信息队球员01','13900001001','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
@@ -209,26 +209,26 @@ INSERT IGNORE INTO `d01_account` (`id`,`account_no`,`user_name`,`phone`,`passwor
 (1178,'STU1178','医学队球员18','13900001178','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,9,1),
 (1179,'STU1179','医学队球员19','13900001179','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,9,1),
 (1180,'STU1180','医学队球员20','13900001180','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,9,1),
-(1181,'STU1181','信息二队球员01','13900001181','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1182,'STU1182','信息二队球员02','13900001182','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1183,'STU1183','信息二队球员03','13900001183','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1184,'STU1184','信息二队球员04','13900001184','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1185,'STU1185','信息二队球员05','13900001185','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1186,'STU1186','信息二队球员06','13900001186','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1187,'STU1187','信息二队球员07','13900001187','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1188,'STU1188','信息二队球员08','13900001188','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1189,'STU1189','信息二队球员09','13900001189','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1190,'STU1190','信息二队球员10','13900001190','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1191,'STU1191','信息二队球员11','13900001191','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1192,'STU1192','信息二队球员12','13900001192','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1193,'STU1193','信息二队球员13','13900001193','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1194,'STU1194','信息二队球员14','13900001194','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1195,'STU1195','信息二队球员15','13900001195','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1196,'STU1196','信息二队球员16','13900001196','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1197,'STU1197','信息二队球员17','13900001197','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1198,'STU1198','信息二队球员18','13900001198','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1199,'STU1199','信息二队球员19','13900001199','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,1,1),
-(1200,'STU1200','信息二队球员20','13900001200','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1);
+(1181,'STU1181','工商队球员01','13900001181','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1182,'STU1182','工商队球员02','13900001182','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1183,'STU1183','工商队球员03','13900001183','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1184,'STU1184','工商队球员04','13900001184','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1185,'STU1185','工商队球员05','13900001185','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1186,'STU1186','工商队球员06','13900001186','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1187,'STU1187','工商队球员07','13900001187','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1188,'STU1188','工商队球员08','13900001188','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1189,'STU1189','工商队球员09','13900001189','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1190,'STU1190','工商队球员10','13900001190','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1191,'STU1191','工商队球员11','13900001191','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1192,'STU1192','工商队球员12','13900001192','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1193,'STU1193','工商队球员13','13900001193','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1194,'STU1194','工商队球员14','13900001194','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1195,'STU1195','工商队球员15','13900001195','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1196,'STU1196','工商队球员16','13900001196','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1197,'STU1197','工商队球员17','13900001197','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1198,'STU1198','工商队球员18','13900001198','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1199,'STU1199','工商队球员19','13900001199','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1),
+(1200,'STU1200','工商队球员20','13900001200','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',5,10,1);
 
 INSERT IGNORE INTO `d01_account` (`id`,`account_no`,`user_name`,`phone`,`password_hash`,`default_role`,`org_id`,`account_status`) VALUES
 (9001,'REF20260001','裁判员1','13700000001','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',3,NULL,1),
@@ -373,15 +373,19 @@ INSERT IGNORE INTO `d14_group` (`id`,`event_id`,`group_no`,`team_id`,`group_poin
 (9,1,'B',9,0),
 (10,1,'B',10,0);
 
+-- college_id 一律等于学生账号 org_id：下面 1001–1008 全部属于信息学院 #1，
+-- 不能按 1..8 顺序写，否则「信息队球员02」会被显示成「经济管理学院」并串院。
+-- 1181–1200 属于工商学院 #10，其资格记录末尾统一按账号 org_id 修正。
+-- review_status 合法码值只有 0 待审 / 1 通过 / 2 退回，3 会让列表错误显示成「待审」。
 INSERT IGNORE INTO `d11_qualification` (`id`,`apply_no`,`season_id`,`user_id`,`college_id`,`physical_ok`,`insurance_ok`,`review_status`,`school_review_status`,`school_review_by`,`school_review_time`) VALUES
 (1,'Q2026001',1,1001,1,1,1,1,0,NULL,NULL),
-(2,'Q2026002',1,1002,2,1,1,2,1,1,'2026-03-01 10:00:00'),
-(3,'Q2026003',1,1003,3,1,1,1,1,1,'2026-03-01 10:00:00'),
-(4,'Q2026004',1,1004,4,1,1,0,0,NULL,NULL),
-(5,'Q2026005',1,1005,5,1,1,1,0,NULL,NULL),
-(6,'Q2026006',1,1006,6,1,1,2,1,1,'2026-03-01 10:00:00'),
-(7,'Q2026007',1,1007,7,1,1,1,1,1,'2026-03-01 10:00:00'),
-(8,'Q2026008',1,1008,8,1,1,0,0,NULL,NULL),
+(2,'Q2026002',1,1002,1,1,1,2,1,1,'2026-03-01 10:00:00'),
+(3,'Q2026003',1,1003,1,1,1,1,1,1,'2026-03-01 10:00:00'),
+(4,'Q2026004',1,1004,1,1,1,0,0,NULL,NULL),
+(5,'Q2026005',1,1005,1,1,1,1,0,NULL,NULL),
+(6,'Q2026006',1,1006,1,1,1,2,1,1,'2026-03-01 10:00:00'),
+(7,'Q2026007',1,1007,1,1,1,1,1,1,'2026-03-01 10:00:00'),
+(8,'Q2026008',1,1008,1,1,1,0,0,NULL,NULL),
 -- team10 名单球员（1181~1195）的赛季资格，已通过两级审核，供名单报送校验
 (20,'Q2026020',1,1181,1,1,1,1,1,1,'2026-03-01 10:00:00'),
 (21,'Q2026021',1,1182,1,1,1,1,1,1,'2026-03-01 10:00:00'),
@@ -563,3 +567,50 @@ INSERT IGNORE INTO `d29_checkin` (`id`,`plan_id`,`user_id`,`checkin_time`,`locat
  (5,2,5,NOW(),'东区足球场',0);
 INSERT IGNORE INTO `d30_leave` (`id`,`plan_id`,`user_id`,`leave_type`,`reason`,`approve_status`,`approver_id`) VALUES
  (3,1,5,1,'课程冲突，申请请假',0,4);
+
+-- ====================================================================================
+-- 演示账号补齐：10 个学院各 1 名「学院负责人」+ 学生球员账号补齐角色记录
+-- 原因：原演示库只有一个学院端账号 20260002（org_id=1 信息学院），其余 9 个学院
+--       没有管理员账号，无法验证「学院端只看本院」的数据隔离；另外 200 个 STU 学生账号
+--       只在 d01_account 里落了账号，缺 d02_user_role，登录后 role_code 为空、菜单与权限全丢。
+-- 密码统一 Football@2026（与 20260001 同一个 BCrypt 哈希），全部用 INSERT IGNORE，可重复执行。
+-- ====================================================================================
+INSERT IGNORE INTO `d01_account` (`id`,`account_no`,`user_name`,`phone`,`password_hash`,`default_role`,`org_id`,`account_status`) VALUES
+ (9101,'20260011','经管学院负责人','13800000011','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',2,2,1),
+ (9102,'20260012','人文学院负责人','13800000012','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',2,3,1),
+ (9103,'20260013','机电学院负责人','13800000013','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',2,4,1),
+ (9104,'20260014','土建学院负责人','13800000014','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',2,5,1),
+ (9105,'20260015','外语学院负责人','13800000015','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',2,6,1),
+ (9106,'20260016','理学院负责人','13800000016','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',2,7,1),
+ (9107,'20260017','法学院负责人','13800000017','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',2,8,1),
+ (9108,'20260018','医学院负责人','13800000018','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',2,9,1),
+ (9109,'20260019','工商学院负责人','13800000019','$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC',2,10,1);
+
+INSERT IGNORE INTO `d02_user_role` (`id`,`user_id`,`role_id`,`role_code`,`scope_type`,`scope_id`) VALUES
+ (9101,9101,2,'COLLEGE',2,2),
+ (9102,9102,2,'COLLEGE',2,3),
+ (9103,9103,2,'COLLEGE',2,4),
+ (9104,9104,2,'COLLEGE',2,5),
+ (9105,9105,2,'COLLEGE',2,6),
+ (9106,9106,2,'COLLEGE',2,7),
+ (9107,9107,2,'COLLEGE',2,8),
+ (9108,9108,2,'COLLEGE',2,9),
+ (9109,9109,2,'COLLEGE',2,10);
+
+-- 给所有「学生球员」账号补本人维度的 STUDENT 角色；
+-- 依赖唯一键 uk_d02_user_role(user_id,role_id,scope_type,scope_id)，已有角色行的账号会被 IGNORE 跳过
+INSERT IGNORE INTO `d02_user_role` (`user_id`,`role_id`,`role_code`,`scope_type`,`scope_id`)
+SELECT a.id, 5, 'STUDENT', 4, a.id FROM `d01_account` a WHERE a.default_role = 5;
+
+-- ====================================================================================
+-- 资格申请「所属学院」一致性修正（可重复执行，对已正确的记录无副作用）
+-- 早期 8 条演示申请把 college_id 按 1..8 顺序写，但对应学生账号 org_id 全是 1（信息学院），
+-- 于是「信息队球员02」被显示成「经济管理学院」，学院端按 college_id 过滤时还会串院。
+-- 另把非法的 review_status=3 归一为 1（初审通过），否则列表会错误显示成「待审」。
+-- 上面 8 行 INSERT 已直接写对；这段用于修正「已有库直接重跑本脚本」与历史残留数据。
+-- ====================================================================================
+UPDATE `d11_qualification` q JOIN `d01_account` a ON a.id = q.`user_id`
+SET q.`college_id` = a.`org_id`
+WHERE a.`org_id` IS NOT NULL AND (q.`college_id` IS NULL OR q.`college_id` <> a.`org_id`);
+
+UPDATE `d11_qualification` SET `review_status` = 1 WHERE `review_status` = 3;

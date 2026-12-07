@@ -66,7 +66,9 @@ public class ScheduleService {
         List<Map<String, Object>> teams = (List<Map<String, Object>>)
                 crud.list("d14_group", cond, null, Collections.emptyList(), "id asc", 100, 0)
                         .stream().map(m -> m).toList();
-        if (teams.size() < 2) throw new BizException("抽签失败：该赛事分组内至少需要 2 支队伍，请先维护 d14_group");
+        if (teams.size() < 2)
+            throw new BizException("抽签失败：该赛事目前只有 " + teams.size() + " 支队伍，至少需要 2 支才能编排。"
+                    + "请先完成报名审核、名单报送，并把队伍加入该赛事分组后再抽签");
         List<Long> ids = new ArrayList<>();
         for (Map<String, Object> t : teams) ids.add(((Number) t.get("team_id")).longValue());
 

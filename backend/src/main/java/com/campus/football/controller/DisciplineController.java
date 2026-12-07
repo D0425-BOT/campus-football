@@ -23,6 +23,20 @@ public class DisciplineController {
     @GetMapping("/appeals")     public Result<?> appeals() { return Result.ok(service.appeals()); }
     @GetMapping("/verdicts")    public Result<?> verdicts() { return Result.ok(service.verdicts()); }
 
+    /** 申诉处理进度时间线（图 1-21，不开放公示期延长） */
+    @GetMapping("/appeal-timeline") public Result<?> appealTimeline() { return Result.ok(service.appealTimeline()); }
+
+    /** 违纪案件列表（含跨院转交信息） */
+    @GetMapping("/reports")     public Result<?> reports() { return Result.ok(service.disciplineReports()); }
+
+    /** 跨院转交：学校端发起转交，接收学院端填写核查意见 */
+    @PostMapping("/transfer")
+    public Result<?> transfer(@RequestBody Map<String, Object> body) {
+        Long toOrg = body.get("to_org_id") == null ? null : num(body.get("to_org_id"));
+        return Result.ok(service.transfer(num(body.get("report_id")), toOrg,
+                str(body.get("reason")), str(body.get("opinion"))));
+    }
+
     @PostMapping("/card")
     public Result<?> addCard(@RequestBody Map<String, Object> body) {
         Perm.require("disc.card");

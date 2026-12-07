@@ -18,7 +18,7 @@ echo      东大校园足球俱乐部联赛综合管理系统  -  一键启动
 echo   ============================================================
 echo.
 
-echo [1/6] 检查环境 ...
+echo [1/7] 检查环境 ...
 if not defined JAVA_CMD goto ERR_JDK
 if not defined MVN_CMD goto ERR_MVN
 if not defined NODE_CMD goto ERR_NODE
@@ -29,16 +29,22 @@ echo       Node  : %NODE_CMD%
 echo       MySQL : %MYSQL_CMD%
 echo       环境就绪。
 
-echo [2/6] 检查数据库 ...
+echo [2/7] 检查数据库 ...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% -e "USE campus_football;" >nul 2>&1
 if errorlevel 1 goto ERR_DB
 echo       campus_football 库连接正常
 
-echo [3/6] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
+echo [3/7] 检查并升级数据库结构（幂等，可重复执行）...
+if exist "%CD%\db\migrations\V2__account_logout_discipline_transfer.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V2__account_logout_discipline_transfer.sql" >nul 2>&1
+  echo       数据库结构已检查（账号注销 / 违纪转交字段）
+)
+
+echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1
 echo       演示数据就绪
 
-echo [4/6] 编译后端（首次需要 1-2 分钟，之后跳过）...
+echo [5/7] 编译后端（首次需要 1-2 分钟，之后跳过）...
 if not exist "%JAR%" (
   pushd "%BACKEND%"
   call "%MVN_CMD%" -q -B clean package -DskipTests
@@ -47,7 +53,7 @@ if not exist "%JAR%" (
 if not exist "%JAR%" goto ERR_BUILD
 echo       后端 Jar 就绪
 
-echo [5/6] 检查前端依赖 ...
+echo [6/7] 检查前端依赖 ...
 if not exist "%FRONTEND%\node_modules" (
   pushd "%FRONTEND%"
   call "%NPM_CMD%" install --no-audit --no-fund
@@ -55,7 +61,7 @@ if not exist "%FRONTEND%\node_modules" (
 )
 echo       前端依赖就绪
 
-echo [6/6] 启动服务 ...
+echo [7/7] 启动服务 ...
 start "后端 SpringBoot 8080 - 请勿关闭" /D "%BACKEND%" "%JAVA_CMD%" -jar "%JAR%" --server.port=8080
 start "前端 Vite 5173 - 请勿关闭" /D "%FRONTEND%" "%NODE_CMD%" "%FRONTEND%\node_modules\vite\bin\vite.js" --host 127.0.0.1 --port 5173
 

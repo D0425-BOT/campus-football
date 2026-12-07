@@ -38,6 +38,9 @@ export const ACTIONS = {
   'att.recalc':         ['训练出勤汇总',     'COACH'],
   'lineup.submit':      ['出场阵容提交与撤回', 'COACH'],
   'abnormal.verdict':   ['异常中止比赛裁定', 'SCHOOL'],
+  'account.logout':     ['账号注销（保留历史数据）', 'SCHOOL'],
+  'disc.transfer':      ['违纪案件跨院转交', 'SCHOOL'],
+  'disc.check':         ['违纪案件跨院核查', 'COLLEGE'],
   'score.modify':       ['比分修改',         'REFEREE']
 }
 

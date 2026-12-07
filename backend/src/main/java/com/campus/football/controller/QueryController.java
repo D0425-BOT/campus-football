@@ -68,5 +68,23 @@ public class QueryController {
         return Result.ok(d);
     }
 
+    /**
+     * 统一报表数据（图 1-53）：把现有聚合查询打包成一份报表，前端只做展示与导出。
+     * 复用 dashboard / standings / scorers / suspensions 的同一套 SQL，不新增数据表。
+     */
+    @GetMapping("/report-data")
+    public Result<Map<String, Object>> reportData(@RequestParam(defaultValue = "0") long eventId) {
+        Map<String, Object> d = new LinkedHashMap<>();
+        d.put("season", biz.currentSeason());
+        d.put("standings", biz.standings(eventId));
+        d.put("scorers", biz.scorerRank(eventId));
+        d.put("suspensions", biz.suspensionDetail(0L));
+        d.put("score_status", biz.scoreStatusStat(eventId));
+        d.put("card_stat", biz.cardStat(eventId));
+        d.put("match_count", biz.matchCount(eventId));
+        d.put("team_count", biz.teamCountByEvent(eventId));
+        return Result.ok(d);
+    }
+
     private static long myId() { Long id = AuthContext.userId(); return id == null ? -1L : id; }
 }

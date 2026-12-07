@@ -75,6 +75,11 @@ public final class Perm {
         put("lineup.submit",       "出场阵容提交与撤回", "COACH");
         put("abnormal.verdict",    "异常中止比赛裁定",   "SCHOOL");
         put("score.modify",        "比分修改",           "REFEREE");
+        // 账号注销留存（图 1-7）：只置状态不删数据，学校端专用
+        put("account.logout",      "账号注销（保留历史数据）", "SCHOOL");
+        // 违纪跨院转交（图 1-28）：学校发起转交、接收学院核查
+        put("disc.transfer",       "违纪案件跨院转交",   "SCHOOL");
+        put("disc.check",          "违纪案件跨院核查",   "COLLEGE");
     }
 
     /** 仅学校端可读的敏感表（含账号哈希、角色授权、规则阈值、全局统计、申诉裁定） */

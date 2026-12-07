@@ -72,6 +72,11 @@ public interface AuthMapper {
     @Select("SELECT COUNT(*) FROM d02_user_role WHERE role_code = 'SCHOOL' AND user_id <> #{userId}")
     int countOtherSchoolAdmins(@Param("userId") long userId);
 
+    /** 账号注销：只改状态与时间，不删除账号行，历史成绩/判罚/名单数据全部保留 */
+    @Update("UPDATE d01_account SET account_status = 2, logout_time = NOW(), logout_reason = #{reason}, "
+            + "update_time = NOW() WHERE id = #{userId} AND account_status <> 2")
+    int logoutAccount(@Param("userId") long userId, @Param("reason") String reason);
+
     /**
      * 外键翻译专用的账号名称字典：只取 id / 姓名 / 角色三列，
      * 不含 password_hash、phone、org_id 等敏感字段，且限定启用账号与 500 条上限。

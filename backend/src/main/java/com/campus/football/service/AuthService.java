@@ -3,6 +3,7 @@ package com.campus.football.service;
 import com.campus.football.common.BizException;
 import com.campus.football.mapper.AuthMapper;
 import com.campus.football.util.AuthContext;
+import com.campus.football.util.Perm;
 import com.campus.football.util.PasswordUtil;
 import com.campus.football.util.TokenManager;
 import org.springframework.stereotype.Service;
@@ -39,6 +40,7 @@ public class AuthService {
         MENUS.put("M15_STU_ATTEND",   new String[]{"训练出勤总览", "/stu/attend", "Calendar", "15"});
         MENUS.put("M16_SYS_SUPPORT",  new String[]{"系统支撑与闭环", "/sys/support", "Tools", "16"});
         MENUS.put("M17_MESSAGE",      new String[]{"消息中心", "/message/list", "ChatDotRound", "17"});
+        MENUS.put("M18_REPORT",       new String[]{"报表中心", "/report", "Files", "18"});
     }
 
     /** 每个角色额外可见的公共菜单（除 d03_permission 里配的） */
@@ -53,7 +55,7 @@ public class AuthService {
     static {
         ROLE_MENU_ORDER.put("SCHOOL", Arrays.asList(
                 "M00_HOME", "M02_BASE", "M03_REGISTER", "M04_SCHEDULE", "M06_SCORE",
-                "M07_DISCIPLINE", "M13_VENUE_APPROVE", "M10_QUERY", "M11_DASHBOARD",
+                "M07_DISCIPLINE", "M13_VENUE_APPROVE", "M10_QUERY", "M11_DASHBOARD", "M18_REPORT",
                 "M01_AUTH", "M16_SYS_SUPPORT", "M12_NOTICE", "M17_MESSAGE", "M09_MY"));
         ROLE_MENU_ORDER.put("COLLEGE", Arrays.asList(
                 "M00_HOME", "M03_REGISTER", "M14_COLLEGE_COORD", "M06_SCORE",
@@ -220,8 +222,11 @@ public class AuthService {
 
         Map<String, Object> u = authMapper.findByAccountNo(accountNo);
         if (u == null) throw new BizException("账号不存在");
-        if (u.get("account_status") != null && ((Number) u.get("account_status")).intValue() != 1)
-            throw new BizException("账号已被冻结，请联系学校管理员");
+        if (u.get("account_status") != null && ((Number) u.get("account_status")).intValue() != 1) {
+            int st = ((Number) u.get("account_status")).intValue();
+            throw new BizException(st == 2 ? "账号已注销，不能登录；历史数据仍完整保留"
+                    : "账号已被冻结，请联系学校管理员");
+        }
         if (!PasswordUtil.matches(password, (String) u.get("password_hash"))) {
             int n = FAIL_COUNT.merge(accountNo, 1, Integer::sum);
             if (n >= MAX_FAIL) {
@@ -286,5 +291,25 @@ public class AuthService {
         Long id = AuthContext.userId();
         if (id == null) throw new BizException(401, "未登录");
         return authMapper.profile(id);
+    }
+
+    /**
+     * 账号注销（图 1-7）：只把状态置为「已注销」并记时间原因，不删除账号行。
+     * 历史成绩、判罚、名单、申诉等数据都外键引用该账号，删行会断链；注销后账号不能登录，
+     * 但历史数据完整留存，正是「注销与数据留存」的口径。
+     */
+    public Map<String, Object> logoutAccount(String accountNo, String reason) {
+        Perm.require("account.logout");
+        if (accountNo == null || accountNo.isBlank()) throw new BizException("请填写要注销的账号");
+        Map<String, Object> acc = authMapper.findByAccountNo(accountNo.trim());
+        if (acc == null) throw new BizException("找不到账号「" + accountNo + "」，请核对账号后重试");
+        long id = ((Number) acc.get("id")).longValue();
+        int status = acc.get("account_status") == null ? 1 : ((Number) acc.get("account_status")).intValue();
+        if (status == 2) throw new BizException("该账号已注销，无需重复操作");
+        String why = (reason == null || reason.isBlank()) ? "管理员注销" : reason.trim();
+        if (why.length() < 2) throw new BizException("注销原因请写得具体些（至少 2 个字）");
+        authMapper.logoutAccount(id, why);
+        return Map.of("account_no", accountNo.trim(), "user_name",
+                String.valueOf(acc.getOrDefault("user_name", "")), "logout_reason", why);
     }
 }

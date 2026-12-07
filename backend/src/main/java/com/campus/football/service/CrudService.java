@@ -283,6 +283,21 @@ public class CrudService {
     }
 
     /**
+     * 业务流程专用更新（跨院转交等）：保留字段白名单与归属校验，但跳过「已提交锁定」。
+     * 转交/核查本身就是审批流程的推进动作，不能把自己锁在外面；普通编辑仍走 update()。
+     * 仅允许业务流程代码显式调用，不开放给通用 CRUD 接口。
+     */
+    public Map<String, Object> updateBusiness(String table, long id, Map<String, Object> data) {
+        Map<String, Object> oldRow = mapper.get(table, id);
+        if (oldRow == null) throw new BizException("记录不存在或已被删除");
+        ScopeGuard.assertOwned(table, oldRow);
+        Map<String, Object> clean = cleanData(table, data, false);
+        if (clean.isEmpty()) throw new BizException("没有可更新的字段");
+        mapper.update(table, id, clean);
+        return mapper.get(table, id);
+    }
+
+    /**
      * 公共校验：赛事必须存在且处于「正常」状态（status=1）。
      * 赛季结束后赛事自动停用，报名/加人/录分/判罚等写操作统一走这里拦截。
      */

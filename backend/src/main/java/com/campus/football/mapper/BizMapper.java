@@ -293,4 +293,37 @@ public interface BizMapper {
             + "  AND q.review_status = 1 AND q.school_review_status = 1)")
     List<String> unqualifiedNamesOfRoster(@Param("teamId") long teamId, @Param("eventId") long eventId,
                                           @Param("seasonId") long seasonId);
+
+    /** 违纪案件列表：学校端 collegeId=0 看全部；学院端只看本院上报或转给本院核查的 */
+    @Select("SELECT r.*, a.user_name AS reporter_name, t.team_name, "
+            + "fc.college_name AS from_college_name, tc.college_name AS to_college_name "
+            + "FROM d26_discipline_report r "
+            + "LEFT JOIN d01_account a ON a.id = r.reporter_id "
+            + "LEFT JOIN d05_team t ON t.id = r.team_id "
+            + "LEFT JOIN d04_college fc ON fc.id = r.transfer_from_org "
+            + "LEFT JOIN d04_college tc ON tc.id = r.transfer_to_org "
+            + "WHERE (#{collegeId} = 0 OR t.college_id = #{collegeId} OR r.transfer_to_org = #{collegeId}) "
+            + "ORDER BY r.id DESC")
+    List<Map<String, Object>> disciplineReportDetail(@Param("collegeId") long collegeId);
+
+    /** 指定学院的负责人账号（d02_user_role.role_code=COLLEGE 且 scope_id=学院），用于转交通知 */
+    @Select("SELECT user_id FROM d02_user_role WHERE role_code = 'COLLEGE' AND scope_id = #{collegeId} LIMIT 1")
+    Long collegeAdminUserId(@Param("collegeId") long collegeId);
+
+    /**
+     * 申诉进度时间线（图 1-21）：把 d24 申诉 + d25 裁定拼成一条可读的处理轨迹。
+     * 只用现有字段，不加表、不改 48h 硬规则；公示期延长不开放。
+     */
+    @Select("SELECT a.id, a.appeal_no, a.appeal_status, a.submit_time, a.accept_time, "
+            + "a.base_type, a.base_time, a.deadline_time, a.reason, "
+            + "v.verdict_type, v.verdict, v.verdict_time, v.changed, v.score_rollback_flag, "
+            + "r.user_name AS reviewer_name FROM d24_appeal a "
+            + "LEFT JOIN d25_verdict v ON v.appeal_id = a.id "
+            + "LEFT JOIN d01_account r ON r.id = v.reviewer_id "
+            + "WHERE (#{collegeId} = 0 OR EXISTS (SELECT 1 FROM d15_schedule s "
+            + "  JOIN d05_team ht ON ht.id = s.home_team_id JOIN d05_team at ON at.id = s.away_team_id "
+            + "  WHERE s.id = a.match_id AND (ht.college_id = #{collegeId} OR at.college_id = #{collegeId}))) "
+            + "AND (#{userId} = 0 OR a.applicant_id = #{userId}) "
+            + "ORDER BY a.id DESC")
+    List<Map<String, Object>> appealTimeline(@Param("collegeId") long collegeId, @Param("userId") long userId);
 }

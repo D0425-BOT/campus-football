@@ -111,6 +111,72 @@
     </el-form>
     <template #footer><el-button @click="verdictDlg=false">取消</el-button><el-button type="primary" @click="doVerdict">裁定</el-button></template>
   </el-dialog>
+
+  <div class="card">
+    <h3>申诉处理进度</h3>
+    <el-table :data="timeline" border stripe size="small" max-height="320">
+      <el-table-column prop="appeal_no" label="申诉编号" width="160" />
+      <el-table-column prop="status_text" label="当前状态" width="110">
+        <template #default="{row}"><el-tag size="small" :type="row.status_text === '已裁定' ? 'success' : 'warning'">{{ row.status_text }}</el-tag></template>
+      </el-table-column>
+      <el-table-column prop="reason" label="申诉理由" min-width="180" />
+      <el-table-column label="处理轨迹" min-width="360">
+        <template #default="{row}">
+          <el-timeline>
+            <el-timeline-item v-for="(s,i) in row.steps" :key="i" placement="top"
+                              :color="s.state === 'done' ? '#67c23a' : s.state === 'doing' ? '#e6a23c' : '#c0c4cc'">
+              <b>{{ s.title }}</b><span v-if="s.time" class="tl-time"> · {{ s.time }}</span>
+              <div class="tl-desc">{{ s.desc }}</div>
+            </el-timeline-item>
+          </el-timeline>
+        </template>
+      </el-table-column>
+    </el-table>
+    <p v-if="timeline.length" class="tl-hint">申诉时限为 48 小时，不可延长；裁定结果会同步到成绩与停赛记录。</p>
+  </div>
+
+  <div class="card">
+    <h3>违纪案件与跨院核查</h3>
+    <el-table :data="reports" border stripe size="small" max-height="260">
+      <el-table-column prop="report_no" label="上报编号" width="160" />
+      <el-table-column prop="reporter_name" label="上报人" width="120" />
+      <el-table-column prop="team_name" label="涉及队伍" width="150" />
+      <el-table-column prop="incident_desc" label="违纪事实" />
+      <el-table-column label="转交状态" width="130">
+        <template #default="{row}">
+          <el-tag size="small" :type="transferTag(row.transfer_status)">{{ transferText(row.transfer_status) }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column prop="to_college_name" label="接收学院" width="130" />
+      <el-table-column label="操作" width="160" fixed="right">
+        <template #default="{row}">
+          <el-button v-if="can('disc.transfer') && row.transfer_status !== 1" link type="primary"
+                     @click="openTransfer(row)">转交核查</el-button>
+          <el-button v-if="can('disc.check') && Number(row.transfer_to_org) === myOrg" link type="primary"
+                     @click="openCheck(row)">填写核查</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+  </div>
+
+  <el-dialog v-model="transferDlg" title="转交其他学院核查" width="460px">
+    <el-form label-width="100px">
+      <el-form-item label="接收学院">
+        <el-select v-model="transferForm.to_org_id" style="width:100%" placeholder="选择接收核查的学院">
+          <el-option v-for="c in colleges" :key="c.id" :label="c.college_name" :value="c.id" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="转交原因"><el-input v-model="transferForm.reason" type="textarea" :rows="3" /></el-form-item>
+    </el-form>
+    <template #footer><el-button @click="transferDlg=false">取消</el-button><el-button type="primary" @click="doTransfer">确认转交</el-button></template>
+  </el-dialog>
+
+  <el-dialog v-model="checkDlg" title="填写跨院核查意见" width="460px">
+    <el-form label-width="100px">
+      <el-form-item label="核查意见"><el-input v-model="checkForm.opinion" type="textarea" :rows="4" /></el-form-item>
+    </el-form>
+    <template #footer><el-button @click="checkDlg=false">取消</el-button><el-button type="primary" @click="doCheck">提交核查</el-button></template>
+  </el-dialog>
 </div>
 </template>
 <script setup>
@@ -118,6 +184,9 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '../api/request'
 import { can, is, roleName, ownerOf } from '../utils/perm'
+import { useAuthStore } from '../store/auth'
+const auth = useAuthStore()
+const myOrg = computed(() => Number(auth.user?.org_id ?? 0))
 const fouls = ref([]), suspensions = ref([]), appeals = ref([]), accRows = ref([])
 const cardDlg = ref(false), appealDlg = ref(false), verdictDlg = ref(false)
 const matchOptions = ref([]), playerOptions = ref([])
@@ -127,6 +196,29 @@ const appealMatches = computed(() => appealForm.appeal_type === 2
   ? matchOptions.value.filter(m => m.score_status === '已公示')
   : matchOptions.value)
 const verdictForm = reactive({ appeal_id: null, verdict_type: '维持', verdict: '', changed: false })
+
+const reports = ref([]), colleges = ref([]), timeline = ref([])
+const transferDlg = ref(false), checkDlg = ref(false)
+const transferForm = reactive({ report_id: null, to_org_id: null, reason: '' })
+const checkForm = reactive({ report_id: null, opinion: '' })
+function transferText(s) { return ({0:'未转交',1:'待核查',2:'已核查'})[Number(s)] ?? '未转交' }
+function transferTag(s) { return Number(s) === 2 ? 'success' : Number(s) === 1 ? 'warning' : 'info' }
+function openTransfer(row) {
+  transferForm.report_id = row.id; transferForm.to_org_id = null; transferForm.reason = ''
+  transferDlg.value = true
+}
+function openCheck(row) {
+  checkForm.report_id = row.id; checkForm.opinion = ''
+  checkDlg.value = true
+}
+async function doTransfer() {
+  await request.post('/m07/transfer', { ...transferForm })
+  ElMessage.success('已转交，接收学院负责人会收到通知'); transferDlg.value = false; load()
+}
+async function doCheck() {
+  await request.post('/m07/transfer', { ...checkForm })
+  ElMessage.success('核查意见已提交'); checkDlg.value = false; load()
+}
 
 function resetForms() {
   Object.assign(cardForm, { match_id: null, player_id: null, card_type: 1, foul_desc: '' })
@@ -143,11 +235,14 @@ async function onCardMatchChange() {
 }
 
 async function load() {
-  const [f, s, a, m] = await Promise.all([
+  const [f, s, a, m, r, c, t] = await Promise.all([
     request.get('/m07/fouls'), request.get('/m07/suspensions'), request.get('/m07/appeals'),
-    request.get('/m06/matches')
+    request.get('/m06/matches'), request.get('/m07/reports'),
+    request.get('/data/d04_college', { params: { size: 100 } }),
+    request.get('/m07/appeal-timeline')
   ])
   fouls.value = f || []; suspensions.value = s || []; appeals.value = a || []
+  reports.value = r || []; colleges.value = c?.rows || []; timeline.value = t || []
   matchOptions.value = (m || []).filter(x => Number(x.match_status) >= 2) // 已开赛的比赛才能录判罚
   // 由判罚记录聚合出「球员 × 赛事」累计视图（前端同源呈现，与后端 v_card_accumulation 一致）
   const map = new Map()
@@ -173,3 +268,9 @@ async function doVerdict() {
 }
 onMounted(load)
 </script>
+
+<style scoped>
+.tl-time{font-size:12px;color:#94a3b8;font-weight:normal}
+.tl-desc{font-size:12px;color:#64748b;line-height:1.6}
+.tl-hint{font-size:12px;color:#64748b;margin:10px 0 0}
+</style>

@@ -555,7 +555,8 @@ INSERT IGNORE INTO `d03_permission` (`id`,`role_id`,`role_code`,`menu_code`,`api
  (13,5, 'STUDENT', 'M07_DISCIPLINE',    '/api/m07/appeal',      1),
  (14,5, 'STUDENT', 'M15_STU_ATTEND',    '/api/m10/attend',      1),
  (16,2, 'COLLEGE', 'M06_SCORE',         '/api/m06/confirm',     1),
- (15,1, 'SCHOOL',  'M16_SYS_SUPPORT',   '/api/data/d27',        1);
+ (15,1, 'SCHOOL',  'M16_SYS_SUPPORT',   '/api/data/d27',        1),
+ (17,1, 'SCHOOL',  'M18_REPORT',        '/api/query/report-data',1);
 -- 学生端 P28 / 教练端 P22 各自的待办（待办首页按接收人隔离，避免别端事项出现在本端）
 INSERT IGNORE INTO `d38_todo` (`id`,`todo_no`,`receiver_id`,`biz_type`,`biz_id`,`todo_status`,`due_time`) VALUES
  (6,'TODO2026-006',5,6,1,0,DATE_ADD(NOW(), INTERVAL 1 DAY)),

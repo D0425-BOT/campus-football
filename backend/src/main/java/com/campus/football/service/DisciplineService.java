@@ -4,6 +4,7 @@ import com.campus.football.common.BizException;
 import com.campus.football.mapper.*;
 import com.campus.football.util.AuthContext;
 import com.campus.football.util.NoGen;
+import com.campus.football.util.Perm;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -224,6 +225,109 @@ public class DisciplineService {
         return saved;
     }
 
+    /**
+     * 违纪案件跨院转交（图 1-28）：学校端把案件转给另一学院核查，或接收学院填写核查意见。
+     * 转交只改状态与字段、不删除原上报，任何一端都不能绕过权限直接改这些字段。
+     */
+    @Transactional
+    public Map<String, Object> transfer(long reportId, Long toOrgId, String reason, String opinion) {
+        Map<String, Object> r = crud.get("d26_discipline_report", reportId);
+        int status = r.get("transfer_status") == null ? 0 : ((Number) r.get("transfer_status")).intValue();
+        int handle = r.get("handle_status") == null ? 0 : ((Number) r.get("handle_status")).intValue();
+
+        Map<String, Object> patch = new LinkedHashMap<>();
+        long now = System.currentTimeMillis();
+        String stamp = java.time.LocalDateTime.now().withNano(0).toString().replace("T", " ");
+
+        if (AuthContext.is("SCHOOL")) {
+            Perm.require("disc.transfer");
+            if (toOrgId == null || toOrgId <= 0) throw new BizException("请选择接收核查的学院");
+            if (biz.collegeExists(toOrgId) == 0) throw new BizException("接收学院不存在，请重新选择");
+            String why = reason == null ? "" : reason.trim();
+            if (why.length() < 2) throw new BizException("转交原因请写得具体些（至少 2 个字）");
+            patch.put("transfer_from_org", r.get("team_id") == null ? null : biz.collegeIdOfTeam(lng(r.get("team_id"), 0)));
+            patch.put("transfer_to_org", toOrgId);
+            patch.put("transfer_status", 1);
+            patch.put("transfer_time", stamp);
+            patch.put("transfer_reason", why);
+            patch.put("check_opinion", null);
+            patch.put("check_time", null);
+            patch.put("handle_status", 3); // 3=核查中
+            // 通知接收学院负责人（找不到负责人时仍完成转交，只是不通知）
+            Long receiver = biz.collegeAdminUserId(toOrgId);
+            if (receiver != null) {
+                Map<String, Object> msg = new LinkedHashMap<>();
+                msg.put("msg_no", NoGen.of("M"));
+                msg.put("receiver_id", receiver);
+                msg.put("msg_type", 1);
+                msg.put("title", "跨院核查待办：违纪报告 #" + reportId);
+                msg.put("content", "有一起违纪案件转给你院核查，原因：" + why + "。请到「纪律停赛与申诉」页填写核查意见。");
+                msg.put("send_time", stamp);
+                crud.create("d37_message", msg);
+            }
+        } else if (AuthContext.is("COLLEGE")) {
+            Perm.require("disc.check");
+            if (status != 1) throw new BizException("核查被拦下：该案件当前不在待核查状态");
+            long myOrg = AuthContext.collegeScope();
+            long target = r.get("transfer_to_org") == null ? 0 : lng(r.get("transfer_to_org"), 0);
+            if (myOrg == 0 || target != myOrg)
+                throw new BizException("核查被拦下：这件案件是转给其他学院的，你没有核查权限");
+            String text = opinion == null ? "" : opinion.trim();
+            if (text.length() < 4) throw new BizException("核查意见请写得具体些（至少 4 个字）");
+            patch.put("transfer_status", 2);
+            patch.put("check_opinion", text);
+            patch.put("check_time", stamp);
+            patch.put("handle_status", 4); // 4=核查完成，待学校结案
+        } else {
+            throw new BizException("只有学校端能发起跨院转交、学院端能填写核查意见");
+        }
+        return crud.updateBusiness("d26_discipline_report", reportId, patch);
+    }
+
+    /** 违纪案件列表（含转交信息），学校看全部、学院看本院上报或转给本院核查的 */
+    public List<Map<String, Object>> disciplineReports() {
+        return biz.disciplineReportDetail(AuthContext.collegeScope());
+    }
+
+    /**
+     * 申诉处理进度（图 1-21）：把提交 → 受理 → 裁定拼成可读时间线，让流程看得见。
+     * 48 小时申诉时限与公示期都是硬规则，不提供延长入口；这里只展示时限与当前节点。
+     */
+    public List<Map<String, Object>> appealTimeline() {
+        List<Map<String, Object>> rows = biz.appealTimeline(AuthContext.collegeScope(), AuthContext.userScope());
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> a : rows) {
+            Map<String, Object> item = new LinkedHashMap<>(a);
+            int status = a.get("appeal_status") == null ? 0 : ((Number) a.get("appeal_status")).intValue();
+            item.put("status_text", status >= 2 ? "已裁定" : status == 1 ? "已受理" : "待受理");
+            List<Map<String, Object>> steps = new ArrayList<>();
+            steps.add(step("已提交申诉", str(a.get("submit_time")), "申请人已提交，进入 48 小时受理窗口", "done"));
+            if (a.get("accept_time") != null)
+                steps.add(step("学校已受理", str(a.get("accept_time")), "受理后由学校组织复核", "done"));
+            else if (status >= 1)
+                steps.add(step("学校已受理", null, "学校正在复核", "doing"));
+            if (a.get("verdict_time") != null) {
+                String v = str(a.get("verdict_type"));
+                String detail = "裁定结论：" + v + (a.get("changed") != null && ((Number) a.get("changed")).intValue() == 1
+                        ? "（已回退成绩）" : "");
+                steps.add(step("裁定已作出：" + v, str(a.get("verdict_time")), detail + "；裁定人：" + str(a.get("reviewer_name")), "done"));
+            } else {
+                steps.add(step("等待裁定", null, "裁定后结果会同步到成绩与停赛记录", "todo"));
+            }
+            item.put("steps", steps);
+            item.put("deadline_hint", "申诉须在" + str(a.get("base_type")) + "后 48 小时内提交，截止 "
+                    + str(a.get("deadline_time")) + "；时限不可延长");
+            out.add(item);
+        }
+        return out;
+    }
+    private static Map<String, Object> step(String title, String time, String desc, String state) {
+        Map<String, Object> s = new LinkedHashMap<>();
+        s.put("title", title); s.put("time", time); s.put("desc", desc); s.put("state", state);
+        return s;
+    }
+
+    static String str(Object o) { return o == null ? "" : String.valueOf(o); }
     static long lng(Object o, long def) { try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return def; } }
     static int intOf(Object o, int def) { try { return Integer.parseInt(String.valueOf(o)); } catch (Exception e) { return def; } }
 }

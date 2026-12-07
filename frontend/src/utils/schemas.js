@@ -5,7 +5,8 @@ export const TABLE_SCHEMAS = {
       { prop:'id', label:'ID', width:80 }, { prop:'account_no', label:'账号', width:130 },
       { prop:'user_name', label:'姓名', width:130 }, { prop:'phone', label:'手机号', width:140 },
       { prop:'default_role', label:'角色', width:100, map: v => ({1:'学校',2:'学院',3:'裁判',4:'教练',5:'学生'})[v] || v, tag: () => 'info' },
-      { prop:'account_status', label:'状态', width:100, map: v => v === 1 ? '正常' : '冻结', tag: v => v === 1 ? 'success' : 'danger' }
+      { prop:'account_status', label:'状态', width:100, map: v => ({1:'正常',0:'冻结',2:'已注销'})[v] ?? v, tag: v => v === 1 ? 'success' : v === 2 ? 'info' : 'danger' },
+      { prop:'logout_time', label:'注销时间', width:160 }
     ],
     fields: [
       { prop:'account_no', label:'账号', required:true }, { prop:'user_name', label:'姓名', required:true },

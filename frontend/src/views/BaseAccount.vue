@@ -29,6 +29,25 @@
     </el-alert>
   </div>
 
+  <div class="card" v-if="can('account.logout')">
+    <h3>账号注销（历史数据保留）</h3>
+    <p class="desc">注销后该账号不能登录，但成绩、判罚、名单等历史记录全部保留；与「删除账号」不同，不会破坏数据关联。</p>
+    <el-form :inline="true" label-width="90px">
+      <el-form-item label="账号">
+        <el-input v-model="logoutForm.accountNo" placeholder="学号 / 工号" style="width:180px" />
+      </el-form-item>
+      <el-form-item label="注销原因">
+        <el-input v-model="logoutForm.reason" placeholder="如：毕业离校、重复建档" style="width:220px" />
+      </el-form-item>
+      <el-form-item>
+        <el-button type="danger" plain :loading="loggingOut" @click="doLogout">注销账号</el-button>
+      </el-form-item>
+    </el-form>
+    <el-alert v-if="logoutResult" type="success" :closable="false" show-icon style="margin-top:6px">
+      {{ logoutResult.user_name }}（{{ logoutResult.account_no }}）已注销，历史数据完整保留。
+    </el-alert>
+  </div>
+
   <div class="card">
     <el-tabs v-model="active" type="border-card">
       <el-tab-pane label="账号管理" name="d01_account"><CrudTable v-bind="S.d01_account" table="d01_account" /></el-tab-pane>
@@ -38,12 +57,29 @@
 </template>
 <script setup>
 import { ref, reactive, computed } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import CrudTable from '../components/CrudTable.vue'
 import { TABLE_SCHEMAS as S } from '../utils/schemas'
+import { can } from '../utils/perm'
 import request from '../api/request'
 
 const active = ref('d01_account')
+const logoutForm = reactive({ accountNo: '', reason: '' })
+const loggingOut = ref(false), logoutResult = ref(null)
+
+async function doLogout() {
+  if (!logoutForm.accountNo) { ElMessage.warning('请填写要注销的账号'); return }
+  await ElMessageBox.confirm(
+    '注销后该账号不能登录，但历史数据会完整保留。确认继续？', '注销账号',
+    { type: 'warning', confirmButtonText: '确认注销', cancelButtonText: '取消' }
+  )
+  loggingOut.value = true
+  try {
+    logoutResult.value = await request.post('/m01/account/logout', logoutForm)
+    ElMessage.success('账号已注销，历史数据保留')
+    logoutForm.accountNo = ''; logoutForm.reason = ''
+  } finally { loggingOut.value = false }
+}
 
 const roles = [
   { code: 'STUDENT', name: '学生球员' },

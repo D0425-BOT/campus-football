@@ -78,7 +78,7 @@ export function refOf(table, prop) {
 export const CODE = {
   // 账号与权限
   'd01_account.default_role': { 1: '学校端', 2: '学院端', 3: '裁判端', 4: '教练端', 5: '学生端' },
-  'd01_account.account_status': { 1: '正常', 0: '冻结' },
+  'd01_account.account_status': { 1: '正常', 0: '冻结', 2: '已注销' },
   'd02_user_role.scope_type': { 1: '全校', 2: '本院', 3: '本队', 4: '本人' },
   'd03_permission.perm_type': { 1: '菜单', 2: '按钮', 3: '接口' },
 

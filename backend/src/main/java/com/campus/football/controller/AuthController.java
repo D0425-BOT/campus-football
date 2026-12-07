@@ -95,6 +95,14 @@ public class AuthController {
         return Result.ok(authService.grantRole(dto.getAccountNo(), dto.getRoleCode(), dto.getScopeId()));
     }
 
+    /** 账号注销（图 1-7）：只置状态、保留历史数据 */
+    @PostMapping("/m01/account/logout")
+    public Result<Map<String, Object>> logoutAccount(@RequestBody java.util.Map<String, Object> body) {
+        Object acc = body.get("accountNo"), reason = body.get("reason");
+        return Result.ok(authService.logoutAccount(acc == null ? null : String.valueOf(acc),
+                reason == null ? null : String.valueOf(reason)));
+    }
+
     @GetMapping("/auth/menus")
     public Result<?> menus() { return Result.ok(authService.menusOf(AuthContext.roleCode())); }
 

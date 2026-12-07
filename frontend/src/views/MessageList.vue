@@ -3,7 +3,6 @@
   <div class="card head">
     <div>
       <h3>消息中心</h3>
-      <p class="desc">这里只显示发送给你的消息和全员广播；点击消息可标记已读。</p>
     </div>
     <div class="ops">
       <el-tag v-if="unread > 0" type="danger" effect="dark" round>未读 {{ unread }}</el-tag>

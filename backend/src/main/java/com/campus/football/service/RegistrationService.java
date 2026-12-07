@@ -56,6 +56,26 @@ public class RegistrationService {
         int insuranceOk = intOf(body.get("insurance_ok"), 1);
         if (physicalOk != 1 || insuranceOk != 1)
             throw new BizException("资格申请被拦下：体检结论或保险有效期未通过，请补传 6 个月内材料");
+
+        // 四端改进第 15 条：同一赛季同一学生只有一条申请；初审 / 复核退回后允许补材料重新提交
+        Map<String, Object> old = biz.findQualification(seasonId, userId);
+        if (old != null) {
+            int first = ((Number) old.getOrDefault("review_status", 0)).intValue();
+            int school = ((Number) old.getOrDefault("school_review_status", 0)).intValue();
+            if (first != 2 && school != 2)
+                throw new BizException("资格申请被拦下：本赛季申请已提交（学院初审或学校复核退回后才可重新提交）");
+            Map<String, Object> patch = new LinkedHashMap<>();
+            patch.put("college_id", collegeId);
+            patch.put("physical_ok", physicalOk);
+            patch.put("insurance_ok", insuranceOk);
+            patch.put("review_status", 0);
+            patch.put("school_review_status", 0);
+            crud.update("d11_qualification", ((Number) old.get("id")).longValue(), patch);
+            Map<String, Object> res = crud.get("d11_qualification", ((Number) old.get("id")).longValue());
+            res.put("tip", "已重新提交，审核状态回到待初审；原申请编号保持不变");
+            return res;
+        }
+
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("apply_no", NoGen.of("Q"));
         d.put("season_id", seasonId);
@@ -117,6 +137,14 @@ public class RegistrationService {
         if (!unqualified.isEmpty())
             throw new BizException("名单报送被拦下：以下球员未通过本赛季资格审核，请先完成审核："
                     + String.join("、", unqualified));
+        // 四端改进第 14 条兜底：报送时再查一次跨院球员，防止名单被其他途径改动后漏网
+        Long teamCollege = biz.collegeIdOfTeam(teamId);
+        if (teamCollege != null) {
+            List<String> foreign = biz.foreignCollegeNamesOfRoster(teamId, eventId, teamCollege);
+            if (!foreign.isEmpty())
+                throw new BizException("名单报送被拦下：以下球员不属于本院，不能进入本院名单："
+                        + String.join("、", foreign));
+        }
 
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("reg_no", NoGen.of("R"));
@@ -171,6 +199,11 @@ public class RegistrationService {
             throw new BizException("该球员已在名单中，不能重复添加");
         if (biz.qualifiedOfSeason(seasonId, userId) == 0)
             throw new BizException("添加被拦下：该球员未通过本赛季资格审核（学院初审 + 学校复核），请先完成审核");
+        // 四端改进第 14 条：学院只能把本院学生加入本院队伍名单
+        Long teamCollege = biz.collegeIdOfTeam(teamId);
+        Long userCollege = biz.collegeIdOfUser(userId);
+        if (teamCollege != null && (userCollege == null || userCollege.longValue() != teamCollege.longValue()))
+            throw new BizException("添加被拦下：只能添加本院学生，该球员不属于队伍 #" + teamId + " 所属学院");
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("team_id", teamId); d.put("event_id", eventId); d.put("user_id", userId);
         d.put("season_id", seasonId);

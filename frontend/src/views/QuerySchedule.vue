@@ -2,7 +2,6 @@
 <div class="page">
   <div class="card">
     <h3>赛事查询与榜单</h3>
-    <p class="desc">按赛季、赛事、轮次、学院筛选；查看赛程表、积分榜、射手榜、停赛名单与已公示成绩。</p>
     <div class="toolbar">
       <el-select v-model="eventId" style="width:230px" @change="load">
         <el-option label="全部赛事" :value="0" />

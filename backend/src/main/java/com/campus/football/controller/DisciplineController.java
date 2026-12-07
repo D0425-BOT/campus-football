@@ -2,6 +2,7 @@ package com.campus.football.controller;
 
 import com.campus.football.common.Result;
 import com.campus.football.service.DisciplineService;
+import com.campus.football.service.MatchOpsService;
 import com.campus.football.util.Perm;
 import org.springframework.web.bind.annotation.*;
 
@@ -11,7 +12,10 @@ import java.util.*;
 @RequestMapping("/api/m07")
 public class DisciplineController {
     private final DisciplineService service;
-    public DisciplineController(DisciplineService service) { this.service = service; }
+    private final MatchOpsService matchOps;
+    public DisciplineController(DisciplineService service, MatchOpsService matchOps) {
+        this.service = service; this.matchOps = matchOps;
+    }
 
     @GetMapping("/fouls")       public Result<?> fouls() { return Result.ok(service.fouls()); }
     @GetMapping("/suspensions") public Result<?> suspensions() { return Result.ok(service.suspensions()); }
@@ -37,6 +41,18 @@ public class DisciplineController {
         return Result.ok(service.verdict(num(body.get("appeal_id")),
                 str(body.get("verdict_type")), str(body.get("verdict")),
                 Boolean.parseBoolean(str(body.getOrDefault("changed", "false")))));
+    }
+
+    /** 学校端：异常中止挂起比赛列表（第 7 条） */
+    @GetMapping("/abnormal-matches")
+    public Result<?> abnormalMatches() { return Result.ok(matchOps.abnormalMatches()); }
+
+    /** 学校端：裁定重赛 / 判负 / 维持比分，必须填理由 */
+    @PostMapping("/abnormal-verdict")
+    public Result<?> abnormalVerdict(@RequestBody Map<String, Object> body) {
+        Long loser = body.get("loser_team_id") == null ? null : num(body.get("loser_team_id"));
+        return Result.ok(matchOps.abnormalVerdict(num(body.get("match_id")), str(body.get("decision")),
+                str(body.get("reason")), loser));
     }
 
     private static long num(Object o) { try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return 0; } }

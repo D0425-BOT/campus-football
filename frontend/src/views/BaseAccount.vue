@@ -2,14 +2,10 @@
 <div class="page">
   <div class="card">
     <h3>账号与权限管理</h3>
-    <PageTip text="五端账号统一在这里管理。自助注册只授予学生球员角色，教练、裁判和学院管理员需要在这里开通。" />
   </div>
 
   <div class="card">
     <h3>开通 / 变更角色</h3>
-    <p class="desc">
-      填账号后选择角色即可开通。学院负责人需选择所属学院，教练员需选择所带队伍，裁判与学生无需填写。
-    </p>
     <el-form :inline="true" :model="grant" label-width="80px">
       <el-form-item label="账号">
         <el-input v-model="grant.accountNo" placeholder="学号 / 工号" style="width:180px" />

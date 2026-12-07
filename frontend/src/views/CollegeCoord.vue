@@ -1,10 +1,6 @@
 <template>
 <div class="page">
   <div class="card">
-    <h3>学院协同办理</h3>
-    <PageTip text="在这里维护本院队伍、提交训练场地申请与违纪上报，上传赛况材料并核对确认成绩。资格初审与名单报送请在「报名与资格审核」页办理。" />
-  </div>
-  <div class="card">
     <el-tabs v-model="tab" type="border-card">
       <el-tab-pane label="本院队伍建档" name="team">
         <CrudTable v-bind="teamSchema" table="d05_team" :filters="teamFilter" />
@@ -18,9 +14,34 @@
 
       <!-- 赛况上传与成绩确认 -->
       <el-tab-pane label="赛况与成绩确认" name="score">
-        <PageTip text="请核对比分、进球与判罚，确认无误后点「核对确认」；成绩进入「已确认」后由学校发布公示。有异议请填写异议说明。" />
         <el-table :data="scores" border stripe size="small" max-height="300">
-          <el-table-column prop="id" label="ID" width="70" />
+          <el-table-column type="expand">
+            <template #default="{row}">
+              <div v-if="!details[row.id]" style="padding:8px">
+                <el-button size="small" @click="loadDetail(row)">查看核对依据</el-button>
+              </div>
+              <div v-else style="padding:8px 16px;max-width:900px">
+                <h5>进球 / 事件（{{ details[row.id].events.length }} 条）</h5>
+                <p class="muted" v-if="!details[row.id].events.length">本场暂无事件记录</p>
+                <p v-for="e in details[row.id].events" :key="e.id" style="margin:2px 0">
+                  {{ e.event_minute }}' · {{ e.event_type }} · {{ e.player_name || '-' }} · {{ e.team_name || '-' }}
+                </p>
+                <h5 style="margin-top:10px">红黄牌（{{ details[row.id].fouls.length }} 条）</h5>
+                <p class="muted" v-if="!details[row.id].fouls.length">本场暂无判罚记录</p>
+                <p v-for="f in details[row.id].fouls" :key="f.id" style="margin:2px 0">
+                  {{ f.foul_minute || 0 }}' · {{ f.card_type === 2 ? '红牌' : '黄牌' }} · {{ f.player_name || '-' }} · {{ f.foul_desc || '' }}
+                </p>
+                <h5 style="margin-top:10px">记录单三签</h5>
+                <p class="muted" v-if="!details[row.id].sheet">尚未生成记录单</p>
+                <p v-else>
+                  裁判：{{ details[row.id].sheet.referee_sign_time || '未签' }} ｜
+                  主队队长：{{ details[row.id].sheet.home_sign_time || '未签' }} ｜
+                  客队队长：{{ details[row.id].sheet.away_sign_time || '未签' }} ｜
+                  {{ details[row.id].sheet.check_status === 1 ? '已报送' : '待报送' }}
+                </p>
+              </div>
+            </template>
+          </el-table-column>
           <el-table-column prop="match_no" label="场次" width="130" />
           <el-table-column prop="home_name" label="主队" />
           <el-table-column prop="away_name" label="客队" />
@@ -30,10 +51,11 @@
           <el-table-column prop="score_status" label="状态" width="110">
             <template #default="{row}"><el-tag size="small" :type="tagOf(row.score_status)">{{ row.score_status }}</el-tag></template>
           </el-table-column>
-          <el-table-column label="操作" width="150">
+          <el-table-column label="操作" width="200">
             <template #default="{row}">
+              <el-checkbox v-if="row.score_status === '待确认'" v-model="checked[row.id]" style="margin-right:6px">已核对</el-checkbox>
               <el-button size="small" type="success" plain
-                         :disabled="row.score_status !== '待确认'" @click="confirmScore(row)">核对确认</el-button>
+                         :disabled="row.score_status !== '待确认' || !checked[row.id]" @click="confirmScore(row)">核对确认</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -77,13 +99,28 @@ const teamSchema = computed(() => ({
 }))
 
 const scores = ref([]), scMatch = ref(null)
+const checked = ref({}), details = ref({})
 const tagOf = s => ({'待开赛':'info','进行中':'primary','待确认':'warning','已确认':'warning','已公示':'success','已归档':'success'})[s] || 'info'
 
+async function loadDetail(row) {
+  if (details.value[row.id]) return
+  const [events, fouls, sheet] = await Promise.all([
+    request.get('/m05/events', { params: { matchId: row.match_id } }).catch(() => []),
+    request.get('/m07/fouls').catch(() => []),
+    request.get('/m05/recordsheet', { params: { matchId: row.match_id } }).catch(() => null)
+  ])
+  details.value[row.id] = {
+    events: (events || []).filter(e => Number(e.match_id) === Number(row.match_id)),
+    fouls: (fouls || []).filter(f => Number(f.match_id) === Number(row.match_id)),
+    sheet: sheet?.sheet || null
+  }
+}
 async function loadScores() {
   scores.value = await request.get('/query/scores') || []
   if (!scMatch.value && scores.value.length) scMatch.value = scores.value[0].id
 }
 async function confirmScore(row) {
+  if (!checked.value[row.id]) return ElMessage.warning('请先展开查看并勾选「已核对事件与判罚」')
   await request.post('/m06/transition', { score_id: row.id, next: '已确认' })
   ElMessage.success('已核对确认，成绩进入「已确认」，报送学校端审核')
   loadScores()

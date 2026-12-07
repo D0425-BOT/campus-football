@@ -2,7 +2,6 @@
 <div class="page">
   <div class="card">
     <h3>待办驱动首页</h3>
-    <p class="desc">报名待审批、名单待报送、成绩待确认等事项前置到首页，办结后自动关闭，超时标红提醒。</p>
     <div class="grid" style="margin-bottom:16px">
       <div class="stat"><div class="label">待办事项</div><div class="value">{{ todos.length }}</div><div class="sub">未办结</div></div>
       <div class="stat"><div class="label">进行中赛事</div><div class="value">{{ matches.length }}</div><div class="sub">{{ seasonName }}</div></div>

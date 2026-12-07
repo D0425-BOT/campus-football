@@ -224,6 +224,10 @@ check(22, "记录单生成", is_ok(r) and rid, "record_id=%s" % rid)
 st, r = call("POST", "/m05/recordsheet/submit", t_ref, {"record_id": rid})
 check(23, "三方未签字 → 拦下报送", not is_ok(r), msg(r)[:60])
 
+# 代录队长签字前必须先上传双方队长签字的纸质记录单凭证（四端改进第 6 条）
+call("POST", "/file/upload", t_ref, files={
+    "fields": {"bizType": "判罚凭证", "bizId": rid},
+    "file": ("captains_sign.png", b"\x89PNG\r\n\x1a\n" + b"0" * 120)})
 for role in ("referee", "home", "away"):
     call("POST", "/m05/recordsheet/sign", t_ref, {"record_id": rid, "role": role})
 st, r = call("GET", "/m05/recordsheet?matchId=8", t_ref)

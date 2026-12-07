@@ -6,6 +6,7 @@ import com.campus.football.mapper.MatchOpsMapper;
 import com.campus.football.util.AuthContext;
 import com.campus.football.util.Dict;
 import com.campus.football.util.NoGen;
+import com.campus.football.util.Perm;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -60,8 +61,13 @@ public class MatchOpsService {
         long homeId = ((Number) m.get("home_team_id")).longValue();
         long awayId = ((Number) m.get("away_team_id")).longValue();
 
-        List<Map<String, Object>> home = ops.rosterOf(homeId, eventId);
-        List<Map<String, Object>> away = ops.rosterOf(awayId, eventId);
+        // 四端改进第 2 条：教练已提交的出场阵容优先，未提交才回退报名名单
+        List<Map<String, Object>> submittedHome = ops.lineupOf(matchId, homeId);
+        List<Map<String, Object>> submittedAway = ops.lineupOf(matchId, awayId);
+        String source = (!submittedHome.isEmpty() || !submittedAway.isEmpty())
+                ? "教练已提交的出场阵容" : "学院报名名单";
+        List<Map<String, Object>> home = submittedHome.isEmpty() ? ops.rosterOf(homeId, eventId) : submittedHome;
+        List<Map<String, Object>> away = submittedAway.isEmpty() ? ops.rosterOf(awayId, eventId) : submittedAway;
         List<Map<String, Object>> sus = ops.activeSuspensions(eventId);
 
         Map<Long, String> susMap = new LinkedHashMap<>();
@@ -82,10 +88,11 @@ public class MatchOpsService {
         res.put("conflicts", conflicts);
         res.put("match_status", st);
         res.put("event_id", eventId);
+        res.put("roster_source", source);
         res.put("can_start", st == 1 && conflicts.isEmpty());
-        res.put("tip", conflicts.isEmpty()
+        res.put("tip", "核对依据：" + source + "；" + (conflicts.isEmpty()
                 ? "双方名单未命中停赛名单，核对无误后可开赛"
-                : "检出 " + conflicts.size() + " 名停赛球员仍在名单中，须先替换才能开赛");
+                : "检出 " + conflicts.size() + " 名停赛球员仍在名单中，须先替换才能开赛"));
         return res;
     }
 
@@ -127,6 +134,40 @@ public class MatchOpsService {
 
     /* ================= 比赛事件 ================= */
 
+    /**
+     * 公共名单校验（四端改进第 8 条）：进球事件与红黄牌判罚都走这里。
+     * 优先使用教练已提交的出场阵容，没有提交则回退学院报名名单。
+     */
+    public void assertPlayerInMatch(long matchId, long playerId) {
+        Map<String, Object> m = ops.matchInfo(matchId);
+        if (m == null) throw new BizException("比赛不存在");
+        long eventId = ((Number) m.get("event_id")).longValue();
+        long homeId = ((Number) m.get("home_team_id")).longValue();
+        long awayId = ((Number) m.get("away_team_id")).longValue();
+        List<Map<String, Object>> home = ops.lineupOf(matchId, homeId);
+        List<Map<String, Object>> away = ops.lineupOf(matchId, awayId);
+        if (home.isEmpty()) home = ops.rosterOf(homeId, eventId);
+        if (away.isEmpty()) away = ops.rosterOf(awayId, eventId);
+        boolean inList = home.stream().anyMatch(r -> ((Number) r.get("user_id")).longValue() == playerId)
+                || away.stream().anyMatch(r -> ((Number) r.get("user_id")).longValue() == playerId);
+        if (!inList)
+            throw new BizException("录入被拦下：该球员不在本场双方出场名单中（按教练已提交阵容或报名名单核对），请先核实");
+    }
+
+    /** 事件推算比分：进球 / 点球算本方，乌龙球算对方，仅作提醒不硬拦（第 9 条） */
+    public Map<String, Object> scoreSuggestion(long matchId) {
+        Map<String, Object> m = ops.matchInfo(matchId);
+        if (m == null) throw new BizException("比赛不存在");
+        long homeId = ((Number) m.get("home_team_id")).longValue();
+        long awayId = ((Number) m.get("away_team_id")).longValue();
+        Map<String, Object> s = ops.scoreSuggestion(matchId, homeId, awayId);
+        if (s == null) s = new LinkedHashMap<>();
+        s.put("match_id", matchId);
+        s.put("tip", "按已录事件推算：" + s.getOrDefault("home", 0) + ":" + s.getOrDefault("away", 0)
+                + "（进球 / 点球计本方，乌龙球计对方；事件可能未录全，仅作提醒）");
+        return s;
+    }
+
     public List<Map<String, Object>> events(long matchId) {
         List<Map<String, Object>> list = ops.events(matchId);
         for (Map<String, Object> e : list) {
@@ -149,17 +190,7 @@ public class MatchOpsService {
         // d18.event_type 是 TINYINT，入库前转码（1 进球 / 2 点球 / 3 乌龙球 / 4 助攻 / 5 换人 / 6 补时 / 7 异常）
         int typeCode = Dict.EVENT_TYPE.get(type);
 
-        if (playerId > 0 && !"补时".equals(type)) {
-            long eventId = ((Number) m.get("event_id")).longValue();
-            long homeId = ((Number) m.get("home_team_id")).longValue();
-            long awayId = ((Number) m.get("away_team_id")).longValue();
-            boolean inHome = ops.rosterOf(homeId, eventId).stream()
-                    .anyMatch(r -> ((Number) r.get("user_id")).longValue() == playerId);
-            boolean inAway = ops.rosterOf(awayId, eventId).stream()
-                    .anyMatch(r -> ((Number) r.get("user_id")).longValue() == playerId);
-            if (!inHome && !inAway)
-                throw new BizException("事件录入被拦下：该球员不在本场双方出场名单中，请先核实换人记录");
-        }
+        if (playerId > 0 && !"补时".equals(type)) assertPlayerInMatch(matchId, playerId);
 
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("matchId", matchId);
@@ -195,7 +226,8 @@ public class MatchOpsService {
         row.put("playerId", null);
         row.put("teamId", null);
         ops.insertEvent(row);
-        if (abort) ops.setMatchStatus(matchId, 4, 2);
+        if (abort && ops.setMatchStatus(matchId, 4, 2) == 0)
+            throw new BizException("异常上报被拦下：只有进行中的比赛才能中止挂起，请先完成赛前开赛核对");
 
         // d18 无备注列，异常的类型与经过落到 d37_message，作为可追溯载体，不新增表
         Map<String, Object> msg = new LinkedHashMap<>();
@@ -266,11 +298,31 @@ public class MatchOpsService {
             throw new BizException("签字被拦下：记录单已报送锁定，如需更正须走学校端回退流程");
         // 用记录单反查比赛，校验裁判只能签本人执裁的比赛
         assertMyMatch(((Number) sheet.get("match_id")).longValue());
-        switch (role == null ? "" : role) {
+        String r = role == null ? "" : role;
+        // 四端改进第 6 条（方案 B）：裁判可代录队长签字，但必须留有双方队长签字的纸质记录单凭证
+        if ("home".equals(r) || "away".equals(r)) {
+            if (ops.signProofCount(recordId) == 0)
+                throw new BizException("签字被拦下：请先上传双方队长签字的纸质记录单照片（判罚凭证），再代录队长签字");
+        }
+        switch (r) {
             case "referee": ops.signReferee(recordId); break;
             case "home":    ops.signHome(recordId); break;
             case "away":    ops.signAway(recordId); break;
             default: throw new BizException("签字角色只能是 referee / home / away");
+        }
+        if ("home".equals(r) || "away".equals(r)) {
+            Map<String, Object> proof = ops.latestSignProof(recordId);
+            Map<String, Object> msg = new LinkedHashMap<>();
+            msg.put("msg_no", NoGen.of("SG"));
+            msg.put("sender_id", me());
+            msg.put("receiver_id", null);
+            msg.put("msg_type", 1);
+            msg.put("title", "记录单代签留痕：#" + recordId + " · " + ("home".equals(r) ? "主队队长" : "客队队长"));
+            msg.put("content", "裁判代录" + ("home".equals(r) ? "主队" : "客队") + "队长签字，凭证附件："
+                    + (proof == null ? "无" : proof.get("file_no") + " " + proof.get("file_name")));
+            msg.put("read_status", 0);
+            msg.put("send_time", LocalDateTime.now().withNano(0).toString().replace("T", " "));
+            crud.create("d37_message", msg);
         }
         return ops.recordSheetById(recordId);
     }
@@ -289,6 +341,88 @@ public class MatchOpsService {
             throw new BizException("报送被拦下：裁判与双方队长三方签字齐全后才能报送");
         ops.submitRecordSheet(recordId);
         return ops.recordSheetById(recordId);
+    }
+
+    /* ================= 异常中止裁定（四端改进第 7 条） ================= */
+
+    /** 学校端「异常比赛裁定」区块：只列状态 4 的挂起比赛 */
+    public List<Map<String, Object>> abnormalMatches() {
+        Map<String, Object> cond = new LinkedHashMap<>();
+        cond.put("match_status", 4);
+        return crud.list("d15_schedule", cond, null, Collections.emptyList(), "match_time", 100, 0);
+    }
+
+    /**
+     * 学校端裁定状态 4 的中止比赛：重赛 / 判负 / 维持比分。
+     * 重赛会清空已录比分、事件与记录单并回到待开赛；判负按 0:3 写入成绩并进入待确认。
+     * 三种分支都写消息留痕，不新增数据表。
+     */
+    @Transactional
+    public Map<String, Object> abnormalVerdict(long matchId, String decision, String reason, Long loserTeamId) {
+        Perm.require("abnormal.verdict");
+        if (reason == null || reason.trim().length() < 5)
+            throw new BizException("裁定被拦下：必须填写裁定理由（不少于 5 个字）");
+        Map<String, Object> m = ops.matchInfo(matchId);
+        if (m == null) throw new BizException("比赛不存在");
+        int st = ((Number) m.getOrDefault("match_status", 0)).intValue();
+        if (st != 4)
+            throw new BizException("裁定被拦下：只有已中止挂起的比赛可以裁定（当前状态 " + st + "）");
+        String d = decision == null ? "" : decision.trim();
+        long homeId = ((Number) m.get("home_team_id")).longValue();
+        long awayId = ((Number) m.get("away_team_id")).longValue();
+        int home = 0, away = 0, nextStatus;
+        String detail;
+        switch (d) {
+            case "重赛": {
+                ops.resolveAbnormalMatch(matchId, 1);
+                ops.resetScoreForReplay(matchId);
+                int ev = ops.clearEventsOfMatch(matchId);
+                int rec = ops.clearRecordOfMatch(matchId);
+                int sh = ops.clearSheetOfMatch(matchId);
+                nextStatus = 1;
+                detail = "重赛：清空已录比分与 " + ev + " 条事件、" + rec + " 份比赛记录、" + sh
+                        + " 份记录单，比赛回到待开赛";
+                break;
+            }
+            case "判负": {
+                if (loserTeamId == null || (loserTeamId != homeId && loserTeamId != awayId))
+                    throw new BizException("判负被拦下：请选择本场比赛的其中一支队伍作为判负方");
+                if (loserTeamId == homeId) { home = 0; away = 3; } else { home = 3; away = 0; }
+                ops.resolveAbnormalMatch(matchId, 3);
+                if (ops.setScoreOnVerdict(matchId, home, away) == 0)
+                    throw new BizException("判负失败：该比赛还没有成绩记录，请先补录赛况");
+                nextStatus = 3;
+                detail = "判负：队伍 #" + loserTeamId + " 判负，比分 " + home + ":" + away + "，进入待确认";
+                break;
+            }
+            case "维持比分": {
+                ops.resolveAbnormalMatch(matchId, 3);
+                nextStatus = 3;
+                detail = "维持比分：保留原有成绩记录，进入待确认";
+                break;
+            }
+            default:
+                throw new BizException("裁定类型只能是 重赛 / 判负 / 维持比分");
+        }
+
+        Map<String, Object> msg = new LinkedHashMap<>();
+        msg.put("msg_no", NoGen.of("AV"));
+        msg.put("sender_id", me());
+        msg.put("receiver_id", null);
+        msg.put("msg_type", 1);
+        msg.put("title", "异常比赛裁定：比赛#" + matchId + " · " + d);
+        msg.put("content", detail + "。裁定理由：" + reason.trim());
+        msg.put("read_status", 0);
+        msg.put("send_time", LocalDateTime.now().withNano(0).toString().replace("T", " "));
+        crud.create("d37_message", msg);
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("match_id", matchId);
+        res.put("decision", d);
+        res.put("match_status", nextStatus);
+        res.put("home", home); res.put("away", away);
+        res.put("tip", detail);
+        return res;
     }
 
     /* ================= 执裁档案 ================= */

@@ -2,7 +2,7 @@
 <div class="page">
   <div class="card">
     <h3>训练场地审批</h3>
-    <PageTip text="在这里审批学院提交的场地申请。申请须提前 24 小时提交，每队每周不超过 5 个时段；若场地时段已被赛事或其它队伍占用，需改选时段。" />
+    <PageTip text="申请须提前 24 小时、每队每周不超过 5 个时段；时段被占用需改选。" />
     <div class="toolbar"><el-button @click="load">刷新</el-button><span class="muted">待审批 {{ pending }} 条</span></div>
   </div>
   <div class="card">

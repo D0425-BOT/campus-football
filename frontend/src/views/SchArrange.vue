@@ -2,7 +2,6 @@
 <div class="page">
   <div class="card">
     <h3>抽签编排 → 赛程发布 → 裁判指派</h3>
-    <PageTip text="抽签前先在下方把队伍加入分组（至少 2 支）。发布前会检查：同一场地同一时段只排一场、同一裁判同日不连续执裁、同队两场至少间隔 48 小时；检查通过后才可发布。" />
     <div class="toolbar">
       <el-select v-model="eventId" style="width:260px" placeholder="选择赛事" @change="onEventChange">
         <el-option v-for="e in events" :key="e.id" :label="e.event_name" :value="e.id" />
@@ -16,8 +15,7 @@
   </div>
 
   <div class="card" v-if="can('sch.draw')">
-    <h3>参赛队伍（抽签前先把队伍加进来）</h3>
-    <PageTip text="这里只显示已通过报名审核的队伍。勾选加入后才能抽签编排；赛事发布赛程后不能再调整。" />
+    <h3>参赛队伍</h3>
     <div class="toolbar">
       <el-select v-model="groupNo" style="width:150px" placeholder="小组">
         <el-option v-for="g in ['A','B','C','D']" :key="g" :label="g + ' 组'" :value="g" />
@@ -41,11 +39,14 @@
         </template>
       </el-table-column>
     </el-table>
-    <p v-if="!groupRows.length" class="muted">该赛事还没有通过报名审核的队伍，请先到「报名与资格审核」完成审核。</p>
+    <div v-if="!groupRows.length" class="empty-guide">
+      这次比赛还没有参赛队。先让队伍通过报名审核，再把它们加进来。
+      <el-button link type="primary" size="small" @click="$router.push('/reg/apply')">去报名审核 →</el-button>
+    </div>
   </div>
 
   <div class="card" v-if="can('sch.validate')">
-    <h3>三约束实时校验（试试填一个冲突的时间）</h3>
+    <h3>冲突校验</h3>
     <el-form :inline="true" :model="check">
       <el-form-item label="场地"><el-select v-model="check.venue_id" style="width:130px">
         <el-option v-for="v in venues" :key="v.id" :label="v.venue_name" :value="v.id" /></el-select></el-form-item>
@@ -61,7 +62,6 @@
       <div v-else><b>✗ 发现 {{ errors.length }} 条冲突，编排会被拦下：</b>
         <div v-for="(e,i) in errors" :key="i">· {{ e }}</div></div>
     </div>
-    <p class="muted">提示：把开赛时间改成与已有比赛相同、场地选同一个，即可查看冲突检查效果。</p>
   </div>
 
   <div class="card">

@@ -58,6 +58,14 @@ public interface StudentMapper {
     @Select("SELECT COUNT(*) FROM d30_leave WHERE user_id = #{uid}")
     int leaveCount(@Param("uid") long uid);
 
+    @Select("SELECT COUNT(*) FROM d30_leave WHERE user_id = #{uid} AND approve_status = 1")
+    int approvedLeaveCount(@Param("uid") long uid);
+
+    /** 应出勤次数：本人所在队伍已下发的训练计划数（与教练端出勤汇总同一口径） */
+    @Select("SELECT COUNT(*) FROM d28_training_plan p WHERE p.publish_status = 1 "
+            + "AND p.team_id IN (SELECT team_id FROM d13_roster WHERE user_id = #{uid} AND list_status = 1)")
+    int plannedCount(@Param("uid") long uid);
+
     /** 最近 10 场本人所在队伍参与、且已公示的比赛（学生数据范围限本人本队） */
     @Select("SELECT s.match_no, s.match_time, sc.home_score, sc.away_score, sc.score_status, "
             + " ht.team_name AS home_name, at.team_name AS away_name "

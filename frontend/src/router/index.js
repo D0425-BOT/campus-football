@@ -42,7 +42,7 @@ router.beforeEach((to, from, next) => {
   if (to.meta.public) return next()
   if (!auth.logged) return next('/login')
   if (to.meta.roles && !to.meta.roles.includes(role())) {
-    ElMessage.warning('该页面不属于' + roleName() + '，已返回待办首页')
+    ElMessage.warning('这个页面是' + roleName() + '用的，已带你回首页')
     return next('/home')
   }
   next()

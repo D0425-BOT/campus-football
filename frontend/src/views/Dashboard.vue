@@ -1,6 +1,6 @@
 <template>
 <div class="page">
-  <div class="card"><h3>数据看板</h3><p class="desc">参赛规模、比赛完成率、判罚分布与队伍排名，支持按赛季、赛事查看。</p></div>
+  <div class="card"><h3>数据看板</h3></div>
   <div class="grid">
     <div class="stat"><div class="label">比赛总场次</div><div class="value">{{ d.match_count || 0 }}</div><div class="sub">{{ d.season?.season_name || '全部赛季' }}</div></div>
     <div class="stat"><div class="label">参赛队伍</div><div class="value">{{ d.team_count || 0 }}</div><div class="sub">参赛学院</div></div>

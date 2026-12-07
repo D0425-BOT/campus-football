@@ -21,6 +21,18 @@ public interface BizMapper {
     @Select("SELECT COUNT(*) FROM d04_college WHERE id = #{collegeId}")
     int collegeExists(@Param("collegeId") long collegeId);
 
+    /** 学生账号所属学院（四端改进第 14 条：名单只能加本院学生） */
+    @Select("SELECT org_id FROM d01_account WHERE id = #{userId}")
+    Long collegeIdOfUser(@Param("userId") long userId);
+
+    /** 名单中跨学院的球员姓名（报送名单时再次兜底校验） */
+    @Select("SELECT a.user_name FROM d13_roster r LEFT JOIN d01_account a ON a.id = r.user_id "
+            + "WHERE r.team_id = #{teamId} AND r.event_id = #{eventId} "
+            + "AND (a.org_id IS NULL OR a.org_id <> #{collegeId})")
+    List<String> foreignCollegeNamesOfRoster(@Param("teamId") long teamId,
+                                             @Param("eventId") long eventId,
+                                             @Param("collegeId") long collegeId);
+
     @Select("SELECT r.*, a.user_name AS player_name, a.account_no "
             + "FROM d13_roster r LEFT JOIN d01_account a ON a.id = r.user_id "
             + "WHERE r.team_id = #{teamId} AND r.event_id = #{eventId} ORDER BY r.id")
@@ -152,6 +164,19 @@ public interface BizMapper {
             + "AND appeal_type = #{appealType}")
     int appealDuplicate(@Param("matchId") long matchId, @Param("applicantId") long applicantId,
                         @Param("appealType") int appealType);
+
+    /** 申诉人必须是本场比赛双方报名名单中的球员（第 17 条），优先读已提交阵容 */
+    @Select("SELECT COUNT(*) FROM d15_schedule s WHERE s.id = #{matchId} "
+            + "AND (EXISTS (SELECT 1 FROM d13_roster r WHERE r.user_id = #{userId} AND r.list_status = 1 "
+            + "  AND r.team_id IN (s.home_team_id, s.away_team_id)) "
+            + "OR EXISTS (SELECT 1 FROM d32_lineup l WHERE l.user_id = #{userId} AND l.lineup_status = 1 "
+            + "  AND l.match_id = s.id AND l.team_id IN (s.home_team_id, s.away_team_id)))")
+    int appealEligible(@Param("matchId") long matchId, @Param("userId") long userId);
+
+    /** 同一赛季同一学生的资格申请（第 15 条：退回后可复用原记录重新提交） */
+    @Select("SELECT id, apply_no, review_status, school_review_status FROM d11_qualification "
+            + "WHERE season_id = #{seasonId} AND user_id = #{userId} ORDER BY id DESC LIMIT 1")
+    Map<String, Object> findQualification(@Param("seasonId") long seasonId, @Param("userId") long userId);
 
     /** 积分榜：主客队双向统计，胜3平1负0，按积分/净胜球排序 */
     @Select("SELECT team_id, team_name, SUM(played) AS played, SUM(win) AS win, SUM(draw) AS draw, "

@@ -2,13 +2,9 @@
 <div class="page">
   <div class="card">
     <h3>报名 → 资格审核 → 名单报送审批</h3>
-    <PageTip :text="is('STUDENT')
-      ? '在这里提交参赛资格申请，并查看学院初审和学校复核的进度。'
-      : is('COLLEGE')
-        ? '在这里初审本院学生的资格申请、报送参赛名单。名单须 11–20 人，学院通过后再由学校复核。'
-        : '在这里复核学院报送的名单并审批。名单须 11–20 人，审批通过后名单锁定。'" />
+    <PageTip text="名单须 11–20 人，经学院初审、学校复核后锁定。" />
     <div class="toolbar">
-      <el-button v-if="can('qual.apply')" type="primary" @click="applyDlg = true">提交参赛资格申请</el-button>
+      <el-button v-if="can('qual.apply')" type="primary" @click="applyDlg = true">{{ canResubmit ? '重新提交参赛资格申请' : '提交参赛资格申请' }}</el-button>
       <el-button @click="loadAll">刷新</el-button>
     </div>
   </div>
@@ -54,7 +50,7 @@
         <el-option v-for="e in events" :key="e.id" :label="e.event_name" :value="e.id" />
       </el-select>
       <el-button @click="loadRoster">查看名单</el-button>
-      <el-button v-if="can('reg.submit')" type="primary" @click="submitReg">报送名单（校验 11–20 人）</el-button>
+      <el-button v-if="can('reg.submit')" type="primary" @click="submitReg">报送名单</el-button>
       <span class="muted">当前名单 {{ roster.length }} 人</span>
     </div>
     <el-table :data="roster" border stripe size="small" max-height="280">
@@ -66,7 +62,7 @@
         <template #default="{row}"><el-tag size="small" :type="row.locked ? 'info' : 'success'">{{ row.locked ? '已锁定' : '可编辑' }}</el-tag></template>
       </el-table-column>
     </el-table>
-    <el-button v-if="can('roster.add')" style="margin-top:10px" size="small" @click="addDlg = true" :disabled="!teamId">添加球员（超 20 会被拦）</el-button>
+    <el-button v-if="can('roster.add')" style="margin-top:10px" size="small" @click="addDlg = true" :disabled="!teamId">添加球员</el-button>
   </div>
 
   <div class="card">
@@ -105,7 +101,6 @@
         <el-select v-model="applyForm.insurance_ok"><el-option label="有效" :value="1"/><el-option label="过期" :value="0"/></el-select>
       </el-form-item>
     </el-form>
-    <p class="muted">选「不合格」或「过期」提交，会看到资格申请被拦下。</p>
     <template #footer><el-button @click="applyDlg=false">取消</el-button><el-button type="primary" @click="doApply">提交</el-button></template>
   </el-dialog>
 
@@ -121,7 +116,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '../api/request'
 import { can, is, roleName } from '../utils/perm'
@@ -137,6 +132,9 @@ const applyRules = {
   insurance_ok:[{required:true,message:'请选择',trigger:'change'}]
 }
 const addForm = reactive({ user_id: 1001, jersey_no: '99', position: '中场' })
+// 初审或复核退回后，允许复用原申请重新提交（后端有则更新、无则新增）
+const canResubmit = computed(() => quals.value.some(q =>
+  Number(q.review_status) === 2 || Number(q.school_review_status) === 2))
 const stTxt = v => ({0:'待审',1:'通过',2:'退回'})[v] || '待审'
 const stTag = v => ({0:'warning',1:'success',2:'danger'})[v] || 'warning'
 
@@ -196,12 +194,12 @@ async function approve(row, status) {
 async function doApply() {
   await applyRef.value.validate(async ok => {
     if (!ok) return
-    await request.post('/m03/qualification/apply', {
+    const r = await request.post('/m03/qualification/apply', {
       season_id: applyForm.season_id,
       physical_ok: applyForm.physical_ok,
       insurance_ok: applyForm.insurance_ok
     })
-    ElMessage.success('申请已提交'); applyDlg.value = false; loadAll()
+    ElMessage.success(r?.tip || '申请已提交'); applyDlg.value = false; loadAll()
   })
 }
 async function doAdd() {

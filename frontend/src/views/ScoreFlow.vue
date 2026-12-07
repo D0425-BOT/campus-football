@@ -2,13 +2,6 @@
 <div class="page">
   <div class="card">
     <h3>赛况录入 → 学院确认 → 学校审核公示 → 归档</h3>
-    <PageTip :text="can('score.record')
-      ? '录入本场比分与红黄牌后提交，成绩进入待确认。'
-      : can('score.confirm')
-        ? '请核对裁判提交的比分与判罚，确认无误后点「学院确认」；之后由学校发布公示。'
-        : can('score.transition')
-          ? '成绩按状态顺序推进；公示满 48 小时后才可归档，需要更正时可填原因回退。'
-          : '在这里查看各场比赛的成绩状态。'" />
     <el-steps :active="3" finish-status="success" simple style="margin-bottom:8px">
       <el-step v-for="s in states" :key="s" :title="s" />
     </el-steps>
@@ -48,14 +41,46 @@
         </template>
       </el-table-column>
     </el-table>
-    <p class="muted" style="margin-top:8px">
-      提示：成绩须按状态顺序推进；公示满 48 小时后才能归档。
-    </p>
   </div>
+
+  <!-- 异常中止裁定：流程死胡同的出口（第 7 条） -->
+  <div class="card" v-if="can('abnormal.verdict')">
+    <h3>异常比赛裁定</h3>
+    <el-table :data="abnormals" border stripe size="small" max-height="280">
+      <el-table-column prop="match_no" label="场次" width="140" />
+      <el-table-column prop="home_name" label="主队" />
+      <el-table-column prop="away_name" label="客队" />
+      <el-table-column prop="match_time" label="开赛时间" width="180" />
+      <el-table-column label="操作" width="130" fixed="right">
+        <template #default="{row}"><el-button size="small" type="warning" plain @click="openVerdict(row)">作出裁定</el-button></template>
+      </el-table-column>
+    </el-table>
+    <p v-if="!abnormals.length" class="muted" style="margin-top:8px">当前没有挂起的异常比赛。</p>
+  </div>
+
+  <el-dialog v-model="verdictDlg" title="异常比赛裁定" width="480px">
+    <el-form :model="vform" label-width="110px">
+      <el-form-item label="裁定结果">
+        <el-select v-model="vform.decision" style="width:100%">
+          <el-option label="重赛（回到待开赛，清空已录赛况）" value="重赛" />
+          <el-option label="判负（0:3，进入待确认）" value="判负" />
+          <el-option label="维持比分（进入待确认）" value="维持比分" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="判负方" v-if="vform.decision === '判负'">
+        <el-select v-model="vform.loser_team_id" style="width:100%" placeholder="选择判负队伍">
+          <el-option :label="vrow.home_name || '主队'" :value="vrow.home_team_id" />
+          <el-option :label="vrow.away_name || '客队'" :value="vrow.away_team_id" />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="裁定理由"><el-input v-model="vform.reason" type="textarea" :rows="3" /></el-form-item>
+    </el-form>
+    <template #footer><el-button @click="verdictDlg=false">取消</el-button><el-button type="primary" @click="doVerdict">提交裁定</el-button></template>
+  </el-dialog>
 
   <div class="card" v-if="can('score.publicity')">
     <h3>成绩公示</h3>
-    <PageTip title="公示说明" text="成绩确认为「已确认」后才能发布公示，公示期 48 小时；公示期内可收到申诉，期满后可归档。" />
+    <PageTip text="公示期 48 小时，期满可归档。" />
     <div class="toolbar">
       <el-select v-model="scoreId" placeholder="选择「已确认」的成绩" style="width:340px">
         <el-option v-for="s in publishable" :key="s.id" :label="'#' + s.id + ' ' + (s.home_name||'') + ' vs ' + (s.away_name||'')" :value="s.id" />
@@ -81,6 +106,8 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api/request'
 import { can, is } from '../utils/perm'
 const matches = ref([]), scores = ref([]), states = ref([]), scoreId = ref(null)
+const abnormals = ref([]), verdictDlg = ref(false)
+const vform = ref({ decision: '重赛', reason: '', loser_team_id: null }), vrow = ref({})
 const tagOf = s => ({'待开赛':'info','进行中':'primary','待确认':'warning','已确认':'warning','已公示':'success','已归档':'success'})[s] || 'info'
 const FLOW_STATES = ['待开赛','进行中','待确认','已确认','已公示','已归档']
 // 录入：未录入 / 待确认 / 已确认 可改比分（已公示、已归档不可改）
@@ -111,12 +138,37 @@ async function load() {
   ])
   matches.value = (m || []).map(x => ({ ...x, _h: x.score_home ?? 0, _a: x.score_away ?? 0, _next: '' }))
   scores.value = s || []; states.value = st || []
+  if (can('abnormal.verdict')) abnormals.value = await request.get('/m07/abnormal-matches') || []
+}
+function openVerdict(row) {
+  vrow.value = row
+  vform.value = { decision: '重赛', reason: '', loser_team_id: row.home_team_id }
+  verdictDlg.value = true
+}
+async function doVerdict() {
+  if (!vform.value.reason || vform.value.reason.trim().length < 5)
+    return ElMessage.warning('裁定理由不少于 5 个字')
+  const r = await request.post('/m07/abnormal-verdict', {
+    match_id: vrow.value.id, decision: vform.value.decision,
+    reason: vform.value.reason, loser_team_id: vform.value.loser_team_id
+  })
+  ElMessage.success(r?.tip || '裁定完成')
+  verdictDlg.value = false; load()
 }
 function scoreIdOf(row) {
   return (scores.value.find(s => s.match_id === row.id) || {}).id
 }
 async function record(row) {
-  await request.post('/m06/record', { match_id: row.id, home: row._h, away: row._a })
+  let reason = ''
+  if (row.score_status === '待确认') {
+    try {
+      const { value } = await ElMessageBox.prompt('本次是修改已录入的比分，请填写修改原因（不少于 4 个字）', '修改比分',
+        { inputPlaceholder: '如：核对记录单后发现比分笔误', confirmButtonText: '确认修改' })
+      if (!value || value.trim().length < 4) return ElMessage.warning('修改原因不少于 4 个字')
+      reason = value
+    } catch (e) { return }
+  }
+  await request.post('/m06/record', { match_id: row.id, home: row._h, away: row._a, reason })
   ElMessage.success('赛况录入成功，成绩进入「待确认」'); load()
 }
 async function confirmScore(row) {

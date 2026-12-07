@@ -1,6 +1,6 @@
 <template>
 <div class="page">
-  <div class="card"><h3>赛季、赛事与基础数据维护</h3><p class="desc">在这里维护赛季、赛事、学院、队伍、场地、裁判档案与竞赛规则。</p></div>
+  <div class="card"><h3>赛季、赛事与基础数据维护</h3></div>
   <div class="card">
     <el-tabs v-model="active" type="border-card">
       <el-tab-pane label="赛季管理" name="d08_season"><CrudTable :key="active + '-' + refreshKey" v-bind="S.d08_season" table="d08_season" @saved="onSaved" /></el-tab-pane>

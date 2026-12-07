@@ -1,7 +1,9 @@
 package com.campus.football.controller;
 
+import com.campus.football.common.BizException;
 import com.campus.football.common.Result;
 import com.campus.football.mapper.StudentMapper;
+import com.campus.football.service.CrudService;
 import com.campus.football.util.AuthContext;
 import org.springframework.web.bind.annotation.*;
 
@@ -16,7 +18,10 @@ import java.util.Map;
 @RequestMapping("/api/m09")
 public class StudentController {
     private final StudentMapper mapper;
-    public StudentController(StudentMapper mapper) { this.mapper = mapper; }
+    private final CrudService crud;
+    public StudentController(StudentMapper mapper, CrudService crud) {
+        this.mapper = mapper; this.crud = crud;
+    }
 
     private static long me() {
         Long id = AuthContext.userId();
@@ -73,11 +78,38 @@ public class StudentController {
         res.put("suspend_rounds", mapper.suspendRounds(uid));
 
         int total = mapper.checkinTotal(uid), ok = mapper.checkinOk(uid);
+        int planned = mapper.plannedCount(uid);
+        int approvedLeave = mapper.approvedLeaveCount(uid);
         res.put("checkin_total", total);
         res.put("checkin_ok", ok);
-        res.put("attendance_rate", total == 0 ? 0.0 : Math.round(ok * 10000.0 / total) / 100.0);
+        res.put("plan_count", planned);
+        res.put("approved_leave_count", approvedLeave);
+        // 四端改进第 18 条：批准的请假算出勤豁免，与教练端汇总公式一致
+        res.put("attendance_rate", planned == 0 ? 0.0
+                : Math.round((ok + approvedLeave) * 10000.0 / planned) / 100.0);
         res.put("leave_count", mapper.leaveCount(uid));
         res.put("recent", mapper.recentMatches(uid));
         return Result.ok(res);
     }
+
+    /** 学生请假提交（第 3 条）：审批状态由服务端写死为待审批，学生不能自己改成通过 */
+    @PostMapping("/leave/apply")
+    public Result<?> applyLeave(@RequestBody Map<String, Object> body) {
+        long planId = num(body.get("plan_id"));
+        if (planId <= 0) throw new BizException("请假提交被拦下：请选择训练计划");
+        String reason = str(body.get("reason"));
+        if (reason.isBlank() || reason.trim().length() < 3)
+            throw new BizException("请假提交被拦下：请填写请假事由（不少于 3 个字）");
+        Map<String, Object> row = new LinkedHashMap<>();
+        row.put("plan_id", planId);
+        row.put("user_id", me());
+        row.put("leave_type", body.get("leave_type") == null ? 1 : num(body.get("leave_type")));
+        row.put("reason", reason.trim());
+        row.put("approve_status", 0);
+        Map<String, Object> saved = crud.create("d30_leave", row);
+        saved.put("tip", "请假已提交，等待教练审批");
+        return Result.ok(saved);
+    }
+
+    private static long num(Object o) { try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return 0; } }
 }

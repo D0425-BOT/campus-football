@@ -1,13 +1,7 @@
 <template>
 <div class="page">
   <div class="card">
-    <h3>系统支撑与业务闭环</h3>
-    <PageTip text="在这里查看附件、消息、统计与申诉办理进度；各业务数据的判定仍走对应流程页。" />
-  </div>
-
-  <div class="card">
     <h3>申诉受理 → 裁定 → 复核时间线</h3>
-    <PageTip title="办理说明" text="以下是申诉从提交、裁定到复核的完整过程，仅供参考；具体判定在「纪律停赛与申诉」页完成。" />
     <el-table :data="appeals" border stripe size="small" max-height="320">
       <el-table-column prop="appeal_no" label="申诉编号" width="150" />
       <el-table-column prop="match_id" label="场次" width="80" />
@@ -37,7 +31,6 @@
         </template>
       </el-table-column>
     </el-table>
-    <p class="muted" style="margin-top:8px">说明：当前公示期为 48 小时，成绩按状态顺序推进；这里只展示办理时限与结果标记，不提供改期入口。</p>
   </div>
 
   <div class="card">

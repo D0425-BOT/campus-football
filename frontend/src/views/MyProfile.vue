@@ -2,7 +2,6 @@
 <div class="page">
   <div class="card">
     <h3>我的信息</h3>
-    <p class="desc">个人信息由学校端维护；学生端可完善本人档案，查看数据画像与记录。</p>
     <el-descriptions :column="2" border v-if="profile">
       <el-descriptions-item label="账号">{{ profile.account_no }}</el-descriptions-item>
       <el-descriptions-item label="姓名">{{ profile.user_name }}</el-descriptions-item>
@@ -16,9 +15,6 @@
   <!-- 学生端：个人档案 -->
   <div class="card" v-if="is('STUDENT')">
     <h3>我的档案</h3>
-    <p class="desc">
-      身高体重、场上位置、运动经历与紧急联系人由本人维护；学号与学院在资格审核通过后不可自行修改，需学院端提交变更申请。
-    </p>
     <el-form :model="card" label-width="96px" style="max-width:720px">
       <el-row :gutter="12">
         <el-col :span="12"><el-form-item label="身高(cm)">
@@ -50,7 +46,6 @@
   <!-- 学生端：数据画像 -->
   <div class="card" v-if="is('STUDENT')">
     <h3>我的数据画像</h3>
-    <p class="desc">数据来源：比赛事件、判罚记录与训练打卡；仅统计已确认 / 已公示的比赛，未公示数据不计入。</p>
     <el-row :gutter="12">
       <el-col :span="4" v-for="c in statCards" :key="c.label">
         <div class="stat"><div class="sv">{{ c.value }}</div><div class="sl">{{ c.label }}</div></div>

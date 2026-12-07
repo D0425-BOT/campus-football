@@ -1,11 +1,6 @@
 <template>
 <div class="page">
   <div class="card">
-    <h3>执裁工作台</h3>
-    <PageTip text="先核对双方名单与停赛情况，确认无冲突后再开赛；同日不连续执裁，两场之间至少间隔 90 分钟。若停赛球员出现在名单中，开赛会被拦下。" />
-  </div>
-
-  <div class="card">
     <el-tabs v-model="tab" type="border-card">
 
       <!-- 1. 执裁任务 -->
@@ -33,7 +28,6 @@
             </template>
           </el-table-column>
         </el-table>
-        <p class="muted" style="margin-top:8px">变更须说明原因（不少于 5 字），由学校端改派后才生效；未确认的任务不进入赛前提醒名单。</p>
       </el-tab-pane>
 
       <!-- 2. 赛前核对 -->
@@ -89,16 +83,19 @@
       <el-tab-pane label="赛况录入" name="score">
         <h4>比分录入</h4>
         <div class="toolbar">
-          <el-select v-model="form.match_id" placeholder="选择比赛" style="width:320px">
+          <el-select v-model="form.match_id" placeholder="选择比赛" style="width:320px" @change="loadSuggestion">
             <el-option v-for="m in matches" :key="m.id" :label="m.match_no + ' ' + (m.home_name||'') + ' vs ' + (m.away_name||'') + ' [' + (m.score_status || '待开赛') + ']'" :value="m.id" />
           </el-select>
           <el-input-number v-model="form.home" :min="0" />
           <span class="muted">:</span>
           <el-input-number v-model="form.away" :min="0" />
           <el-button v-if="can('score.record')" type="primary" @click="doRecord">录入比分</el-button>
+          <span v-if="suggestion" class="muted">按事件统计应为 {{ suggestion.home }}:{{ suggestion.away }}</span>
+          <el-button v-if="suggestion" size="small" @click="fillByEvents">按事件填充</el-button>
         </div>
+        <p v-if="suggestion" class="muted" style="margin-top:6px">{{ suggestion.tip }}</p>
 
-        <h4 style="margin-top:16px">事件录入（进球 / 助攻 / 换人 / 补时）</h4>
+        <h4 style="margin-top:16px">事件录入</h4>
         <div class="toolbar">
           <el-select v-model="ev.match_id" placeholder="比赛" style="width:250px" @change="loadEvents">
             <el-option v-for="m in matches" :key="m.id" :label="m.match_no + ' ' + (m.home_name||'') + ' vs ' + (m.away_name||'')" :value="m.id" />
@@ -118,7 +115,7 @@
           <el-table-column prop="team_name" label="队伍" />
         </el-table>
 
-        <h4 style="margin-top:16px">红黄牌判罚（自动结算停赛）</h4>
+        <h4 style="margin-top:16px">红黄牌判罚</h4>
         <div class="toolbar">
           <el-select v-model="cardForm.match_id" placeholder="选择比赛" style="width:280px" @change="loadCardPlayers">
             <el-option v-for="m in matches" :key="m.id" :label="m.match_no + ' ' + (m.home_name||'') + ' vs ' + (m.away_name||'')" :value="m.id" />
@@ -145,7 +142,6 @@
 
       <!-- 4. 异常上报 -->
       <el-tab-pane label="异常上报" name="abnormal">
-        <PageTip title="异常上报" text="中止比赛需双方队长确认；上报后比赛暂停，由学校裁定重赛、判负或维持比分。异常记录只能补充说明，不能删除。" />
         <div class="toolbar">
           <el-select v-model="ab.match_id" placeholder="选择比赛" style="width:300px">
             <el-option v-for="m in matches" :key="m.id" :label="m.match_no + ' ' + (m.home_name||'') + ' vs ' + (m.away_name||'')" :value="m.id" />
@@ -182,11 +178,15 @@
           </el-descriptions>
           <div class="toolbar" style="margin-top:12px">
             <el-button size="small" :disabled="sheet.check_status === 1" @click="signSheet('referee')">裁判签字</el-button>
-            <el-button size="small" :disabled="sheet.check_status === 1" @click="signSheet('home')">主队队长签字</el-button>
-            <el-button size="small" :disabled="sheet.check_status === 1" @click="signSheet('away')">客队队长签字</el-button>
+            <el-button size="small" :disabled="sheet.check_status === 1" @click="signSheet('home')">代录主队队长签字</el-button>
+            <el-button size="small" :disabled="sheet.check_status === 1" @click="signSheet('away')">代录客队队长签字</el-button>
             <el-button size="small" type="primary" :disabled="!sheetAllSigned || sheet.check_status === 1" @click="submitSheet">报送学校端</el-button>
           </div>
-          <p class="muted" style="margin-top:8px">三方签字齐全才能报送；报送后记录单锁定，如需更正须走学校端回退流程。</p>
+          <FileUpload v-if="sheet" bizType="判罚凭证" :bizId="sheet.id" title="队长签字凭证" />
+          <div v-if="proofs.length" style="margin-top:8px">
+            <span class="muted">已上传凭证：</span>
+            <el-tag v-for="p in proofs" :key="p.id" size="small" style="margin-right:6px">{{ p.file_name }}</el-tag>
+          </div>
           <h4 style="margin-top:14px">本场事件时间轴</h4>
           <el-table :data="sheetEvents" border size="small" max-height="220">
             <el-table-column prop="event_minute" label="分钟" width="80" />
@@ -208,7 +208,6 @@
             </div>
           </el-col>
         </el-row>
-        <p class="muted" style="margin-top:12px">申诉改判率 = 改判场次 ÷ 执裁场次，保留两位小数；统计口径按赛季结算，赛后不追溯调整。</p>
       </el-tab-pane>
 
     </el-tabs>
@@ -219,12 +218,14 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api/request'
+import FileUpload from '../components/FileUpload.vue'
 import { can, is } from '../utils/perm'
 
 const roleTypeName = v => ({ 1: '主裁', 2: '助理裁判', 3: '第四官员' })[v] ?? v
 const tab = ref('task')
 const tasks = ref([]), matches = ref([]), fouls = ref([]), events = ref([])
 const form = reactive({ match_id: null, home: 1, away: 0 })
+const suggestion = ref(null)
 const cardForm = reactive({ match_id: null, player_id: null, card_type: 1, foul_desc: '' })
 const cardPlayers = ref([])
 async function loadCardPlayers() {
@@ -245,6 +246,7 @@ const ev = reactive({ match_id: null, minute: 0, event_type: '进球', player_id
 const ab = reactive({ match_id: null, type: '天气中断', desc: '', abort: false })
 /* 记录单 */
 const sheetMatch = ref(null), sheet = ref(null), sheetEvents = ref([]), sheetAllSigned = ref(false)
+const proofs = ref([])
 /* 档案 */
 const stats = ref(null)
 const statCards = computed(() => stats.value ? [
@@ -298,10 +300,32 @@ async function startMatch() {
   loadPrecheck(); load()
 }
 
+async function loadSuggestion() {
+  suggestion.value = null
+  if (!form.match_id) return
+  suggestion.value = await request.get('/m05/score-suggestion', { params: { matchId: form.match_id } }).catch(() => null)
+}
+function fillByEvents() {
+  if (!suggestion.value) return
+  form.home = Number(suggestion.value.home || 0)
+  form.away = Number(suggestion.value.away || 0)
+  ElMessage.info('已按事件填入比分，请核对后再录入')
+}
 async function doRecord() {
   if (!form.match_id) return ElMessage.warning('请先选择比赛')
-  await request.post('/m06/record', { match_id: form.match_id, home: form.home, away: form.away })
-  ElMessage.success('赛况录入成功，成绩进入「待确认」'); load()
+  const cur = matches.value.find(m => m.id === form.match_id)
+  let reason = ''
+  // 已有成绩记录时属于「修改比分」，必须填原因（最多 2 次，消息留痕）
+  if (cur && cur.score_status === '待确认') {
+    try {
+      const { value } = await ElMessageBox.prompt('本次是修改已录入的比分，请填写修改原因（不少于 4 个字）', '修改比分',
+        { inputPlaceholder: '如：裁判核对记录单后发现比分笔误', confirmButtonText: '确认修改' })
+      if (!value || value.trim().length < 4) return ElMessage.warning('修改原因不少于 4 个字')
+      reason = value
+    } catch (e) { return }
+  }
+  await request.post('/m06/record', { match_id: form.match_id, home: form.home, away: form.away, reason })
+  ElMessage.success('赛况录入成功，成绩进入「待确认」'); load(); loadSuggestion()
 }
 async function loadEvents() {
   if (!ev.match_id) return
@@ -335,6 +359,7 @@ async function loadSheet() {
   sheet.value = d?.sheet || null
   sheetEvents.value = d?.events || []
   sheetAllSigned.value = !!d?.all_signed
+  proofs.value = sheet.value ? await request.get('/file/list', { params: { bizType: '判罚凭证', bizId: sheet.value.id } }).catch(() => []) || [] : []
 }
 async function genSheet() {
   if (!sheetMatch.value) return ElMessage.warning('请先选择比赛')

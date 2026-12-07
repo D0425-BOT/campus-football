@@ -33,7 +33,12 @@ export const ACTIONS = {
   'ref.precheck':       ['赛前名单与停赛核对', 'REFEREE'],
   'ref.event':          ['比赛事件录入',     'REFEREE'],
   'ref.abnormal':       ['异常事件上报',     'REFEREE'],
-  'ref.recordsheet':    ['记录单生成签报送', 'REFEREE']
+  'ref.recordsheet':    ['记录单生成签报送', 'REFEREE'],
+  'leave.approve':      ['学生请假审批',     'COACH'],
+  'att.recalc':         ['训练出勤汇总',     'COACH'],
+  'lineup.submit':      ['出场阵容提交与撤回', 'COACH'],
+  'abnormal.verdict':   ['异常中止比赛裁定', 'SCHOOL'],
+  'score.modify':       ['比分修改',         'REFEREE']
 }
 
 /** 直接读 localStorage，路由守卫里也能用（不依赖 Pinia 初始化顺序） */
@@ -78,9 +83,8 @@ export const TABLE_ROLES = {
   d05_team: ['SCHOOL', 'COLLEGE'],
   d26_discipline_report: ['COLLEGE', 'SCHOOL'],
   d36_venue_apply: ['COLLEGE', 'SCHOOL'],
-  d29_checkin: ['STUDENT', 'COACH'],
-  d30_leave: ['STUDENT', 'COACH'],
-  d31_attendance: ['COACH', 'COLLEGE'],
+  d29_checkin: ['STUDENT'],
+  d31_attendance: ['COLLEGE'],
   d28_training_plan: ['COACH'], d32_lineup: ['COACH'], d33_injury: ['COACH'],
   d34_training_eval: ['COACH'], d35_review: ['COACH']
 }

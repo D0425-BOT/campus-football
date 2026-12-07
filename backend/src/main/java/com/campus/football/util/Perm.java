@@ -68,6 +68,13 @@ public final class Perm {
         put("ref.event",           "比赛事件录入",       "REFEREE");
         put("ref.abnormal",        "异常事件上报",       "REFEREE");
         put("ref.recordsheet",     "记录单生成签报送",   "REFEREE");
+
+        // 四端改进新增操作（仍在现有五端职责内，不引入新角色）
+        put("leave.approve",       "学生请假审批",       "COACH");
+        put("att.recalc",          "训练出勤汇总",       "COACH");
+        put("lineup.submit",       "出场阵容提交与撤回", "COACH");
+        put("abnormal.verdict",    "异常中止比赛裁定",   "SCHOOL");
+        put("score.modify",        "比分修改",           "REFEREE");
     }
 
     /** 仅学校端可读的敏感表（含账号哈希、角色授权、规则阈值、全局统计、申诉裁定） */
@@ -114,11 +121,12 @@ public final class Perm {
         allow("d26_discipline_report", "COLLEGE", "SCHOOL");
         // 学院端 P13 训练场地申请（图 1-24） / 学校端 P6 训练场地审批
         allow("d36_venue_apply", "COLLEGE", "SCHOOL");
-        // 学生端 P26 训练打卡与请假（图 1-43） / 教练端 P21 训练出勤管理（图 1-37）
-        allow("d29_checkin", "STUDENT", "COACH");
-        allow("d30_leave", "STUDENT", "COACH");
-        // 教练端出勤汇总 / 学院端 P13 出勤汇总
-        allow("d31_attendance", "COACH", "COLLEGE");
+        // 学生端 P26 训练打卡（图 1-43）：打卡必须本人完成，教练只能看汇总，不能代打卡 / 改时间
+        allow("d29_checkin", "STUDENT");
+        // 请假提交走学生业务接口、审批走教练业务接口，两端都不开放通用改写
+        // （防止学生自己把 approve_status 改成通过，或教练改字段却不写 approver_id）
+        // 出勤汇总由教练点「从打卡重新汇总」生成，不再手填；学院端 P13 仍可维护本院汇总
+        allow("d31_attendance", "COLLEGE");
 
         // 教练端 P19 出场阵容提交、P21 训练计划与队员状态管理
         for (String t : new String[]{

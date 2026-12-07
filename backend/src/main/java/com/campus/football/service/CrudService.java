@@ -3,6 +3,7 @@ package com.campus.football.service;
 import com.campus.football.common.BizException;
 import com.campus.football.mapper.CrudMapper;
 import com.campus.football.util.AuthContext;
+import com.campus.football.util.ScopeGuard;
 import com.campus.football.util.TableMeta;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
@@ -60,6 +61,8 @@ public class CrudService {
                 cond.put(k, v);
             }
         }
+        // 教练端训练类 6 张表强制按本人队伍隔离（四端改进第 1 条）
+        cond = ScopeGuard.filterQuery(table, cond);
         int page = intOf(query == null ? null : query.get("page"), 1);
         int size = Math.min(intOf(query == null ? null : query.get("size"), 20), 200);
         String keyword = query == null ? null : str(query.get("keyword"));
@@ -82,6 +85,7 @@ public class CrudService {
         TableMeta.get(table);
         Map<String, Object> row = mapper.get(table, id);
         if (row == null) throw new BizException("记录不存在");
+        ScopeGuard.assertOwned(table, row);
         sanitize(table, row);
         return row;
     }
@@ -139,8 +143,17 @@ public class CrudService {
 
     @Transactional
     public Map<String, Object> create(String table, Map<String, Object> data) {
+        // 教练端强制本队；学院端建队强制本院（四端改进第 1 / 13 条）
+        ScopeGuard.forceCreate(table, data);
         Map<String, Object> clean = cleanData(table, data, true);
         if (clean.isEmpty()) throw new BizException("请至少填写一项内容再保存");
+        // 阵容走通用表格只能存草稿；正式提交必须走 /api/m08/lineup/submit 做名单与停赛校验
+        if ("d32_lineup".equals(table)) clean.put("lineup_status", 0);
+        // 请假提交走业务接口，审批人不能由前端指定
+        if ("d30_leave".equals(table)) {
+            clean.put("approve_status", 0);
+            clean.remove("approver_id");
+        }
         try {
             mapper.insert(table, clean);
         } catch (DuplicateKeyException e) {
@@ -154,8 +167,20 @@ public class CrudService {
 
     @Transactional
     public Map<String, Object> update(String table, long id, Map<String, Object> data) {
+        Map<String, Object> oldRow = mapper.get(table, id);
+        if (oldRow == null) throw new BizException("记录不存在或已被删除");
+        ScopeGuard.assertOwned(table, oldRow);
+        ScopeGuard.assertNotSubmitted(table, oldRow);
+        if ("d32_lineup".equals(table) && ((Number) oldRow.getOrDefault("lineup_status", 0)).intValue() == 1)
+            throw new BizException("出场阵容已提交并锁定，请先撤回后再修改");
         Map<String, Object> clean = cleanData(table, data, false);
         if (clean.isEmpty()) throw new BizException("没有可更新的字段");
+        if ("d32_lineup".equals(table) && clean.containsKey("lineup_status"))
+            throw new BizException("阵容提交被拦下：请先保存草稿，再到「出场阵容」页点提交并等待校验");
+        if ("d30_leave".equals(table) && AuthContext.is("STUDENT")) {
+            clean.remove("approver_id");
+            clean.remove("approve_status");
+        }
         // 赛季状态流转：单向、录分前置、结束自动停用赛事
         if ("d08_season".equals(table)) seasonLifecycle.onUpdate(id, clean);
         // 赛事状态回填校验：赛季已结束时不能把赛事改回正常
@@ -185,6 +210,9 @@ public class CrudService {
     @Transactional
     public void delete(String table, long id) {
         TableMeta.get(table);
+        Map<String, Object> oldRow = mapper.get(table, id);
+        ScopeGuard.assertOwned(table, oldRow);
+        ScopeGuard.assertNotSubmitted(table, oldRow);
         try {
             int n = mapper.delete(table, id);
             if (n == 0) throw new BizException("记录不存在或已被删除");

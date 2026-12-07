@@ -19,19 +19,25 @@
         <el-button size="small" text @click="logout">退出登录</el-button>
       </div>
     </el-header>
-    <el-main class="main"><router-view /></el-main>
+    <el-main class="main">
+      <div class="guide-slot"><ErrorGuide /></div>
+      <router-view />
+    </el-main>
   </el-container>
 </el-container>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../store/auth'
 import request from '../api/request'
+import ErrorGuide from '../components/ErrorGuide.vue'
+import { clearGuide } from '../utils/errorCopy'
 
 const route = useRoute(), router = useRouter(), auth = useAuthStore()
 const currentTitle = computed(() => auth.menus.find(m => m.path === route.path)?.menu_name || '系统主页')
+watch(() => route.path, () => clearGuide())
 async function logout() {
   try { await request.post('/auth/logout') } catch (e) {}
   auth.logout(); router.push('/login')

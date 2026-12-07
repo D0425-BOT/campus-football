@@ -2,18 +2,16 @@
 <div class="page">
   <div class="card">
     <h3>纪律停赛与申诉受理裁定</h3>
-    <PageTip :text="is('SCHOOL')
-      ? '在这里受理并裁定学生申诉，也可查看全校判罚与停赛情况。判罚由裁判端录入。'
-      : '在这里提交申诉，查看本人判罚与停赛记录。黄牌累计两张或红牌会停赛一场；申诉须在比赛结束或公示结束后 48 小时内提交，同一事项只能申诉一次。'" />
+    <PageTip text="黄牌累计 2 张或红牌停赛 1 场，按赛事单独结算；申诉须在 48 小时内提交，同一事项只可申诉一次。" />
     <div class="toolbar">
-      <el-button v-if="can('disc.card')" type="primary" @click="resetForms(); cardDlg = true">录入判罚（自动结算停赛）</el-button>
-      <el-button v-if="can('disc.appeal')" @click="resetForms(); appealDlg = true">提交申诉（校验 48h）</el-button>
+      <el-button v-if="can('disc.card')" type="primary" @click="resetForms(); cardDlg = true">录入判罚</el-button>
+      <el-button v-if="can('disc.appeal')" @click="resetForms(); appealDlg = true">提交申诉</el-button>
       <el-button @click="load">刷新</el-button>
     </div>
   </div>
 
   <div class="card">
-    <h3>累计视图：球员 × 赛事（演示不跨赛事）</h3>
+    <h3>累计视图：球员 × 赛事</h3>
     <el-table :data="accRows" border stripe size="small">
       <el-table-column prop="player_name" label="球员" width="160" />
       <el-table-column prop="event_name" label="赛事" width="220" />
@@ -27,7 +25,6 @@
         </template>
       </el-table-column>
     </el-table>
-    <p class="muted" style="margin-top:8px">数据里球员 1001 在赛事1 有 2 张黄牌（触发停赛），在赛事2 只有 1 张（独立不合并）——这就是「不跨赛事累计」。</p>
   </div>
 
   <div class="card">
@@ -83,18 +80,22 @@
         <el-option label="黄牌" :value="1"/><el-option label="红牌" :value="2"/></el-select></el-form-item>
       <el-form-item label="说明"><el-input v-model="cardForm.foul_desc" /></el-form-item>
     </el-form>
-    <p class="muted">对同一球员连续录 2 张黄牌，会自动生成停赛记录（不跨赛事）。</p>
     <template #footer><el-button @click="cardDlg=false">取消</el-button><el-button type="primary" @click="doCard">录入</el-button></template>
   </el-dialog>
 
   <el-dialog v-if="can('disc.appeal')" v-model="appealDlg" title="提交申诉" width="480px">
     <el-form :model="appealForm" label-width="110px">
-      <el-form-item label="比赛"><el-select v-model="appealForm.match_id" style="width:100%" placeholder="选择比赛">
-        <el-option v-for="m in matchOptions" :key="m.id" :label="m.match_no + ' ' + m.home_name + ' vs ' + m.away_name" :value="m.id" />
+      <el-form-item label="申诉类型"><el-select v-model="appealForm.appeal_type" style="width:100%" @change="appealForm.match_id = null">
+        <el-option label="判罚申诉" :value="1" /><el-option label="成绩申诉" :value="2" /><el-option label="资格申诉" :value="3" />
+      </el-select></el-form-item>
+      <el-form-item label="比赛"><el-select v-model="appealForm.match_id" style="width:100%" placeholder="选择比赛" filterable>
+        <el-option v-for="m in appealMatches" :key="m.id" :label="m.match_no + ' ' + m.home_name + ' vs ' + m.away_name" :value="m.id" />
       </el-select></el-form-item>
       <el-form-item label="理由"><el-input v-model="appealForm.reason" type="textarea" :rows="3" /></el-form-item>
     </el-form>
-    <p class="muted">比赛结束或公示结束后 48 小时内可申诉；同一场比赛只能申诉一次，超时或重复提交都会被拦下。</p>
+    <p class="muted">{{ appealForm.appeal_type === 2
+      ? '成绩申诉从公示结束起算，仅可选已公示比赛。'
+      : '判罚 / 资格申诉从比赛结束起算。' }}限 48 小时内、本人参赛的比赛，同一事项只可申诉一次。</p>
     <template #footer><el-button @click="appealDlg=false">取消</el-button><el-button type="primary" @click="doAppeal">提交</el-button></template>
   </el-dialog>
 
@@ -113,7 +114,7 @@
 </div>
 </template>
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '../api/request'
 import { can, is, roleName, ownerOf } from '../utils/perm'
@@ -122,6 +123,9 @@ const cardDlg = ref(false), appealDlg = ref(false), verdictDlg = ref(false)
 const matchOptions = ref([]), playerOptions = ref([])
 const cardForm = reactive({ match_id: null, player_id: null, card_type: 1, foul_desc: '' })
 const appealForm = reactive({ match_id: null, appeal_type: 1, reason: '' })
+const appealMatches = computed(() => appealForm.appeal_type === 2
+  ? matchOptions.value.filter(m => m.score_status === '已公示')
+  : matchOptions.value)
 const verdictForm = reactive({ appeal_id: null, verdict_type: '维持', verdict: '', changed: false })
 
 function resetForms() {

@@ -44,6 +44,12 @@ public class MatchOpsController {
                 num(body.get("player_id")), num(body.get("team_id"))));
     }
 
+    /** 按已录事件推算比分，仅作录入提醒，不硬拦（第 9 条） */
+    @GetMapping("/score-suggestion")
+    public Result<?> scoreSuggestion(@RequestParam long matchId) {
+        return Result.ok(service.scoreSuggestion(matchId));
+    }
+
     /* ---------- 异常事件上报（图 1-32） ---------- */
 
     @PostMapping("/abnormal")

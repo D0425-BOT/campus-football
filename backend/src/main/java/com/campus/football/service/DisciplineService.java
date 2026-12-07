@@ -19,11 +19,12 @@ public class DisciplineService {
     private final FlowMapper flow;
     private final RuleService rule;
     private final ScoreService scoreService;
+    private final MatchOpsService matchOps;
     private static final DateTimeFormatter F = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     public DisciplineService(CrudService crud, BizMapper biz, FlowMapper flow, RuleService rule,
-                             ScoreService scoreService) {
+                             ScoreService scoreService, MatchOpsService matchOps) {
         this.crud = crud; this.biz = biz; this.flow = flow; this.rule = rule;
-        this.scoreService = scoreService;
+        this.scoreService = scoreService; this.matchOps = matchOps;
     }
 
     public List<Map<String, Object>> fouls() {
@@ -51,6 +52,8 @@ public class DisciplineService {
         Map<String, Object> m = crud.get("d15_schedule", matchId);
         long eventId = ((Number) m.get("event_id")).longValue();
         long seasonId = ((Number) m.get("season_id")).longValue();
+        // 四端改进第 8 条：判罚与进球事件共用同一份名单校验，防止给没上场的人凭空录牌触发停赛
+        matchOps.assertPlayerInMatch(matchId, playerId);
 
         // 裁判只能给本人被指派的比赛录牌；d19.referee_id 存裁判档案编号，不是账号编号
         long refereeId = resolveRefereeId(matchId);
@@ -128,6 +131,9 @@ public class DisciplineService {
 
         if (biz.appealDuplicate(matchId, applicantId, appealType) > 0)
             throw new BizException("申诉被拦下：同一事项只可申诉一次");
+        // 四端改进第 17 条：只有本场双方名单里的当事人才有申诉资格
+        if (biz.appealEligible(matchId, applicantId) == 0)
+            throw new BizException("申诉被拦下：只能对本人参赛的比赛提出申诉");
 
         Map<String, Object> base = flow.appealBase(matchId);
         if (base == null) throw new BizException("比赛不存在");

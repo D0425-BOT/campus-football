@@ -29,6 +29,15 @@ public interface MatchOpsMapper {
             + "ORDER BY r.jersey_no")
     List<Map<String, Object>> rosterOf(@Param("teamId") long teamId, @Param("eventId") long eventId);
 
+    /** 已提交的出场阵容（四端改进第 2 条）：裁判赛前核对优先读这份，没有才回退报名名单 */
+    @Select("SELECT l.user_id, r.jersey_no, l.start_flag, l.position, a.user_name AS player_name "
+            + "FROM d32_lineup l LEFT JOIN d01_account a ON a.id = l.user_id "
+            + "LEFT JOIN d15_schedule s ON s.id = l.match_id "
+            + "LEFT JOIN d13_roster r ON r.team_id = l.team_id AND r.user_id = l.user_id AND r.event_id = s.event_id "
+            + "WHERE l.match_id = #{matchId} AND l.team_id = #{teamId} AND l.lineup_status = 1 "
+            + "ORDER BY l.start_flag DESC, r.jersey_no, l.id")
+    List<Map<String, Object>> lineupOf(@Param("matchId") long matchId, @Param("teamId") long teamId);
+
     /** 该赛事中尚未执行完的停赛（exec_status=0 且未豁免） */
     @Select("SELECT p.id, p.player_id, p.suspend_rounds, p.source_card, a.user_name AS player_name "
             + "FROM d20_suspension p LEFT JOIN d01_account a ON a.id = p.player_id "
@@ -52,6 +61,15 @@ public interface MatchOpsMapper {
             + "LEFT JOIN d05_team t ON t.id = e.team_id "
             + "WHERE e.match_id = #{matchId} ORDER BY e.event_minute, e.id")
     List<Map<String, Object>> events(@Param("matchId") long matchId);
+
+    /** 按进球 / 点球 / 乌龙球事件推算比分（乌龙球计对方进球），用于「按事件统计应为 X:Y」提醒 */
+    @Select("SELECT COALESCE(SUM(CASE WHEN ((e.event_type IN (1,2) AND e.team_id = #{homeId}) "
+            + "OR (e.event_type = 3 AND e.team_id = #{awayId})) THEN 1 ELSE 0 END), 0) AS home, "
+            + "COALESCE(SUM(CASE WHEN ((e.event_type IN (1,2) AND e.team_id = #{awayId}) "
+            + "OR (e.event_type = 3 AND e.team_id = #{homeId})) THEN 1 ELSE 0 END), 0) AS away "
+            + "FROM d18_match_event e WHERE e.match_id = #{matchId}")
+    Map<String, Object> scoreSuggestion(@Param("matchId") long matchId,
+                                        @Param("homeId") long homeId, @Param("awayId") long awayId);
 
     /* ===== 记录单（d23 与 d17） ===== */
 
@@ -79,6 +97,37 @@ public interface MatchOpsMapper {
     @Update("UPDATE d23_record_sheet SET check_status = 1, submit_time = NOW(), locked = 1, "
             + " update_time = NOW() WHERE id = #{id}")
     int submitRecordSheet(@Param("id") long id);
+
+    /** 队长签字凭证：d27 附件 biz_type=3（判罚凭证）、biz_id=记录单编号 */
+    @Select("SELECT COUNT(*) FROM d27_attachment WHERE biz_type = 3 AND biz_id = #{recordId}")
+    int signProofCount(@Param("recordId") long recordId);
+
+    @Select("SELECT id, file_no, file_name, file_url FROM d27_attachment "
+            + "WHERE biz_type = 3 AND biz_id = #{recordId} ORDER BY id DESC LIMIT 1")
+    Map<String, Object> latestSignProof(@Param("recordId") long recordId);
+
+    /* ===== 异常中止裁定（四端改进第 7 条）：重赛 / 判负 / 维持比分 ===== */
+
+    @Update("UPDATE d15_schedule SET match_status = #{status}, update_time = NOW() "
+            + "WHERE id = #{matchId} AND match_status = 4")
+    int resolveAbnormalMatch(@Param("matchId") long matchId, @Param("status") int status);
+
+    @Update("UPDATE d21_score SET home_score = #{home}, away_score = #{away}, score_status = '待确认', "
+            + "status_version = status_version + 1, update_time = NOW() WHERE match_id = #{matchId}")
+    int setScoreOnVerdict(@Param("matchId") long matchId, @Param("home") int home, @Param("away") int away);
+
+    @Update("UPDATE d21_score SET home_score = NULL, away_score = NULL, score_status = '待开赛', "
+            + "status_version = status_version + 1, update_time = NOW() WHERE match_id = #{matchId}")
+    int resetScoreForReplay(@Param("matchId") long matchId);
+
+    @Delete("DELETE FROM d18_match_event WHERE match_id = #{matchId}")
+    int clearEventsOfMatch(@Param("matchId") long matchId);
+
+    @Delete("DELETE FROM d17_match_record WHERE match_id = #{matchId}")
+    int clearRecordOfMatch(@Param("matchId") long matchId);
+
+    @Delete("DELETE FROM d23_record_sheet WHERE match_id = #{matchId}")
+    int clearSheetOfMatch(@Param("matchId") long matchId);
 
     /* ===== 执裁档案（图 1-34） ===== */
 

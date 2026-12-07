@@ -4,6 +4,7 @@ import com.campus.football.common.BizException;
 import com.campus.football.mapper.*;
 import com.campus.football.util.AuthContext;
 import com.campus.football.util.NoGen;
+import com.campus.football.util.Perm;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -45,7 +46,7 @@ public class ScoreService {
 
     /** 裁判录入赛况：生成/更新比分，同时把成绩推进到「待确认」，并写比赛记录单 */
     @Transactional
-    public Map<String, Object> record(long matchId, int home, int away) {
+    public Map<String, Object> record(long matchId, int home, int away, String reason) {
         if (home < 0 || away < 0) throw new BizException("比分不能为负数");
         assertMyMatch(matchId);
         Map<String, Object> m = crud.get("d15_schedule", matchId);
@@ -73,7 +74,28 @@ public class ScoreService {
             // 只允许改「待确认」的成绩；已确认须先走回退流程，符合六态逐级流转
             if (!"待确认".equals(st))
                 throw new BizException("录入被拦下：当前成绩状态为「" + st + "」，不可直接修改比分，请先走成绩回退流程");
+            // 四端改进第 10 条：待确认状态下覆盖比分必须填原因、最多改 2 次、每笔都留痕
+            Perm.require("score.modify");
+            if (reason == null || reason.trim().length() < 4)
+                throw new BizException("比分修改被拦下：请填写修改原因（不少于 4 个字），便于留痕追溯");
+            long changed = crud.count("d37_message", Collections.emptyMap(),
+                    "比分修改：比赛#" + matchId, Arrays.asList("title"));
+            if (changed >= 2)
+                throw new BizException("比分修改被拦下：本场比分已修改 2 次，如需更正请走学校端成绩回退流程");
+            int oldHome = sc.get("home_score") == null ? 0 : ((Number) sc.get("home_score")).intValue();
+            int oldAway = sc.get("away_score") == null ? 0 : ((Number) sc.get("away_score")).intValue();
             flow.updateScoreValue(((Number) sc.get("id")).longValue(), home, away);
+            Map<String, Object> msg = new LinkedHashMap<>();
+            msg.put("msg_no", NoGen.of("SC"));
+            msg.put("sender_id", AuthContext.userId());
+            msg.put("receiver_id", null);
+            msg.put("msg_type", 1);
+            msg.put("title", "比分修改：比赛#" + matchId);
+            msg.put("content", "比赛#" + matchId + " 比分 " + oldHome + ":" + oldAway + " → " + home + ":"
+                    + away + "，操作人 " + AuthContext.userId() + "，原因：" + reason.trim());
+            msg.put("read_status", 0);
+            msg.put("send_time", LocalDateTime.now().withNano(0).toString().replace("T", " "));
+            crud.create("d37_message", msg);
             sc = flow.scoreByMatch(matchId);
         }
         Map<String, Object> recCond = new LinkedHashMap<>(); recCond.put("match_id", matchId);

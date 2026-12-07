@@ -24,7 +24,7 @@ public class ScoreController {
     public Result<?> record(@RequestBody Map<String, Object> body) {
         Perm.require("score.record");
         return Result.ok(service.record(num(body.get("match_id")),
-                numInt(body.get("home")), numInt(body.get("away"))));
+                numInt(body.get("home")), numInt(body.get("away")), str(body.get("reason"))));
     }
 
     @PostMapping("/transition")

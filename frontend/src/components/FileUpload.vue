@@ -49,7 +49,7 @@ function kb(n) {
 
 function beforeUpload(file) {
   if (file.size > 5 * 1024 * 1024) {
-    ElMessage.warning('上传被拦下：单个文件不得超过 5MB')
+    ElMessage.warning('文件太大了，最多 5MB')
     return false
   }
   return true

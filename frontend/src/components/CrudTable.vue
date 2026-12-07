@@ -4,9 +4,7 @@
     <h3 v-if="title">{{ title }}</h3>
     <p class="desc" v-if="desc">{{ desc }}</p>
   </div>
-  <div class="ok-tip" v-if="!writable">
-    当前登录：<b>{{ roleName() }}</b>（只读查看）。本表由 <b>{{ tableOwner(props.table) }}</b> 维护，新增 / 编辑 / 删除按钮已对本端隐藏。
-  </div>
+  <div class="ok-tip" v-if="!writable">只读</div>
   <div class="card">
     <div class="toolbar">
       <el-input v-model="keyword" placeholder="关键字搜索" clearable style="width:220px" :prefix-icon="Search" @keyup.enter="load(1)" />
@@ -43,7 +41,7 @@
         <div v-else-if="f.type === 'date' || f.type === 'datetime'" style="display:flex;gap:6px;width:100%">
           <el-date-picker v-model="form[f.prop]" :type="f.type === 'date' ? 'date' : 'datetime'"
             :value-format="f.type === 'date' ? 'YYYY-MM-DD' : 'YYYY-MM-DD HH:mm:ss'"
-            :editable="true" :clearable="true" placeholder="可直接输入或点选" style="flex:1" />
+            :editable="true" :clearable="true" style="flex:1" />
           <el-button size="small" @click="form[f.prop] = today(f.type)">今天</el-button>
         </div>
         <el-input v-else-if="f.type === 'password'" v-model="form[f.prop]" type="password" show-password
@@ -66,19 +64,21 @@ const emit = defineEmits(['saved'])
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Download } from '@element-plus/icons-vue'
 import request from '../api/request'
-import { canWriteTable, tableOwner, roleName } from '../utils/perm'
+import { canWriteTable } from '../utils/perm'
 import { LABEL_COL, dictOf, display, optionsOf, refOf } from '../utils/dict'
 
 const props = defineProps({
   table: { type: String, required: true },
   columns: { type: Array, required: true },
   fields: { type: Array, required: true },
-  title: String, desc: String, filters: { type: Object, default: () => ({}) }
+  title: String, desc: String, filters: { type: Object, default: () => ({}) },
+  // 只读模式：即使本端按权限表可写，也隐藏新增 / 编辑 / 删除（如教练端出勤页由系统汇总生成）
+  readonly: { type: Boolean, default: false }
 })
 const rows = ref([]), total = ref(0), page = ref(1), size = 20
 const keyword = ref(''), loading = ref(false), dialog = ref(false), editing = ref(false), saving = ref(false)
 const formRef = ref(), form = reactive({}), editId = ref(null)
-const writable = computed(() => canWriteTable(props.table))
+const writable = computed(() => canWriteTable(props.table) && !props.readonly)
 
 // 关联表名称缓存：{ d08_season: { 1: '2026 春季联赛' } }
 const refNames = reactive({})

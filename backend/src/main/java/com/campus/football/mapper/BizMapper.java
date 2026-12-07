@@ -214,4 +214,29 @@ public interface BizMapper {
     @Update("UPDATE d10_event SET status = 0, update_time = NOW() "
             + "WHERE season_id = #{seasonId} AND status = 1")
     int disableEventsOfSeason(@Param("seasonId") long seasonId);
+
+    /** 赛事参赛队伍：已通过学校复核的报名队伍，并标记是否已入组 */
+    @Select("SELECT r.team_id, t.team_name, c.college_name, g.id AS group_id, g.group_no "
+            + "FROM d12_registration r "
+            + "JOIN d05_team t ON t.id = r.team_id "
+            + "LEFT JOIN d04_college c ON c.id = t.college_id "
+            + "LEFT JOIN d14_group g ON g.team_id = r.team_id AND g.event_id = r.event_id "
+            + "WHERE r.event_id = #{eventId} AND r.approve_status = 1 "
+            + "ORDER BY (g.id IS NULL) DESC, t.id")
+    List<Map<String, Object>> groupCandidates(@Param("eventId") long eventId);
+
+    /** 把队伍加入赛事分组（重复入组由唯一键拦截） */
+    @Insert("INSERT INTO d14_group (event_id, group_no, team_id, group_points) "
+            + "VALUES (#{eventId}, #{groupNo}, #{teamId}, 0)")
+    int addGroupTeam(@Param("eventId") long eventId, @Param("groupNo") String groupNo,
+                     @Param("teamId") long teamId);
+
+    /** 把队伍移出赛事分组 */
+    @Delete("DELETE FROM d14_group WHERE event_id = #{eventId} AND team_id = #{teamId}")
+    int removeGroupTeam(@Param("eventId") long eventId, @Param("teamId") long teamId);
+
+    /** 该队伍是否已通过本赛事报名审核（只有审核通过的队伍才能入组） */
+    @Select("SELECT COUNT(*) FROM d12_registration WHERE event_id = #{eventId} "
+            + "AND team_id = #{teamId} AND approve_status = 1")
+    int approvedTeamOfEvent(@Param("eventId") long eventId, @Param("teamId") long teamId);
 }

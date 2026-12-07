@@ -25,6 +25,48 @@ public class ScheduleService {
     public List<Map<String, Object>> schedules(long eventId) { return biz.scheduleDetail(eventId); }
     public List<Map<String, Object>> assigns() { return flow.refereeAssignDetail(); }
 
+    // ---------- 参赛队伍维护（抽签前置） ----------
+    /** 列出该赛事已通过报名的队伍，标记是否已入组 */
+    public List<Map<String, Object>> groupCandidates(long eventId) {
+        assertEventOpen(eventId);
+        return biz.groupCandidates(eventId);
+    }
+
+    /** 把队伍加入赛事分组：必须已通过报名审核、赛事未停用 */
+    @Transactional
+    public Map<String, Object> groupAdd(long eventId, String groupNo, long teamId) {
+        assertEventOpen(eventId);
+        if (teamId <= 0) throw new BizException("请选择要加入的队伍");
+        if (biz.approvedTeamOfEvent(eventId, teamId) == 0)
+            throw new BizException("该队伍尚未通过本赛事的报名审核，不能加入分组");
+        String g = (groupNo == null || groupNo.isBlank()) ? "A" : groupNo.trim().toUpperCase();
+        try { biz.addGroupTeam(eventId, g, teamId); }
+        catch (Exception e) { throw new BizException("加入失败：该队伍已在分组中"); }
+        return Map.of("msg", "已加入 " + g + " 组");
+    }
+
+    /** 把队伍移出赛事分组：已发布赛程的赛事不允许改动 */
+    @Transactional
+    public Map<String, Object> groupRemove(long eventId, long teamId) {
+        assertEventOpen(eventId);
+        if (flow.publishedSchedulesOf(eventId) > 0)
+            throw new BizException("该赛事已有发布的赛程，不能再调整参赛队伍");
+        biz.removeGroupTeam(eventId, teamId);
+        return Map.of("msg", "已移出分组");
+    }
+
+    /** 赛事必须存在且未停用 */
+    private void assertEventOpen(long eventId) {
+        Map<String, Object> ev = crud.get("d10_event", eventId);
+        if (ev == null) throw new BizException("赛事不存在，请先选择赛事");
+        if (num(ev.get("status")) != 1)
+            throw new BizException("该赛事已停用，不能再调整参赛队伍");
+    }
+    private static long num(Object o) {
+        if (o == null) return 0;
+        try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return 0; }
+    }
+
     /** 校验一条赛程是否满足三约束，返回冲突说明列表（空 = 通过） */
     public List<String> validate(long venueId, long homeId, long awayId, long refereeId,
                                  String matchTime, int slotMinutes, long selfId) {

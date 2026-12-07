@@ -59,6 +59,9 @@ public interface FlowMapper {
             + "WHERE event_id = #{eventId} AND publish_status = 0")
     int publishSchedules(@Param("eventId") long eventId);
 
+    @Select("SELECT COUNT(*) FROM d15_schedule WHERE event_id = #{eventId} AND publish_status = 1")
+    int publishedSchedulesOf(@Param("eventId") long eventId);
+
     @Select("SELECT ra.*, r.referee_no, a.user_name AS referee_name, s.match_no, s.match_time, v.venue_name "
             + "FROM d16_referee_assign ra LEFT JOIN d07_referee r ON r.id = ra.referee_id "
             + "LEFT JOIN d01_account a ON a.id = r.user_id "

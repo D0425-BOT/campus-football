@@ -2,7 +2,7 @@
 <div class="page">
   <div class="card">
     <h3>抽签编排 → 赛程发布 → 裁判指派</h3>
-    <PageTip text="编排时可一键抽签。发布前会检查：同一场地同一时段只排一场、同一裁判同日不连续执裁、同队两场至少间隔 48 小时；检查通过后才可发布。" />
+    <PageTip text="抽签前先在下方把队伍加入分组（至少 2 支）。发布前会检查：同一场地同一时段只排一场、同一裁判同日不连续执裁、同队两场至少间隔 48 小时；检查通过后才可发布。" />
     <div class="toolbar">
       <el-select v-model="eventId" style="width:260px" placeholder="选择赛事" @change="onEventChange">
         <el-option v-for="e in events" :key="e.id" :label="e.event_name" :value="e.id" />
@@ -13,6 +13,35 @@
       <span v-if="can('sch.publish') && !draftCount && rows.length" class="muted">已全部发布</span>
       <el-button @click="refreshAll">刷新</el-button>
     </div>
+  </div>
+
+  <div class="card" v-if="can('sch.draw')">
+    <h3>参赛队伍（抽签前先把队伍加进来）</h3>
+    <PageTip text="这里只显示已通过报名审核的队伍。勾选加入后才能抽签编排；赛事发布赛程后不能再调整。" />
+    <div class="toolbar">
+      <el-select v-model="groupNo" style="width:150px" placeholder="小组">
+        <el-option v-for="g in ['A','B','C','D']" :key="g" :label="g + ' 组'" :value="g" />
+      </el-select>
+      <span class="muted">已入组 {{ inGroupCount }} 支，共 {{ groupRows.length }} 支已通过审核</span>
+      <el-button @click="loadGroups">刷新队伍</el-button>
+    </div>
+    <el-table :data="groupRows" border stripe size="small" max-height="260">
+      <el-table-column prop="team_name" label="队伍" />
+      <el-table-column prop="college_name" label="学院" width="150" />
+      <el-table-column label="当前分组" width="120">
+        <template #default="{row}">
+          <el-tag v-if="row.group_id" size="small" type="success">{{ row.group_no }} 组</el-tag>
+          <el-tag v-else size="small" type="info">未加入</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="操作" width="120" fixed="right">
+        <template #default="{row}">
+          <el-button v-if="!row.group_id" size="small" text type="primary" @click="doGroupAdd(row)">加入</el-button>
+          <el-button v-else size="small" text type="danger" @click="doGroupRemove(row)">移出</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+    <p v-if="!groupRows.length" class="muted">该赛事还没有通过报名审核的队伍，请先到「报名与资格审核」完成审核。</p>
   </div>
 
   <div class="card" v-if="can('sch.validate')">
@@ -80,6 +109,8 @@ import { can, is } from '../utils/perm'
 
 const eventId = ref(null), seasonId = ref(null), startDate = ref('2026-04-01')
 const rows = ref([]), assigns = ref([]), teams = ref([]), venues = ref([]), referees = ref([]), events = ref([])
+const groupRows = ref([]), groupNo = ref('A')
+const inGroupCount = computed(() => groupRows.value.filter(r => r.group_id).length)
 const checked = ref(false), errors = ref([])
 const check = reactive({ venue_id: 1, home_team_id: 1, away_team_id: 2, match_time: '2026-03-07 14:00:00', slot_minutes: 90, referee_id: 0, self_id: 0 })
 const assignForm = reactive({ match_id: null, referee_id: 1, role_type: 1 })
@@ -101,7 +132,19 @@ async function loadEvents() {
 function onEventChange() {
   const cur = events.value.find(e => e.id === eventId.value)
   seasonId.value = cur?.season_id ?? null
-  load()
+  load(); loadGroups()
+}
+async function loadGroups() {
+  if (!eventId.value) { groupRows.value = []; return }
+  groupRows.value = await request.get('/m04/group/teams', { params: { eventId: eventId.value } }) || []
+}
+async function doGroupAdd(row) {
+  await request.post('/m04/group/add', { event_id: eventId.value, group_no: groupNo.value, team_id: row.team_id })
+  ElMessage.success('已加入分组'); await loadGroups()
+}
+async function doGroupRemove(row) {
+  await request.post('/m04/group/remove', { event_id: eventId.value, team_id: row.team_id })
+  ElMessage.success('已移出分组'); await loadGroups()
 }
 async function load() {
   if (!eventId.value) await loadEvents()
@@ -130,6 +173,6 @@ async function doAssign() {
   await request.post('/m04/assign', { ...assignForm })
   ElMessage.success('指派成功'); load()
 }
-async function refreshAll() { await loadEvents(); await load() }
+async function refreshAll() { await loadEvents(); await load(); await loadGroups() }
 onMounted(refreshAll)
 </script>

@@ -18,6 +18,26 @@ public class ScheduleController {
         return Result.ok(service.schedules(eventId));
     }
 
+    // ---------- 参赛队伍维护（抽签前置） ----------
+    @GetMapping("/group/teams")
+    public Result<?> groupTeams(@RequestParam(defaultValue = "0") long eventId) {
+        Perm.require("sch.draw");
+        return Result.ok(service.groupCandidates(eventId));
+    }
+
+    @PostMapping("/group/add")
+    public Result<?> groupAdd(@RequestBody Map<String, Object> body) {
+        Perm.require("sch.draw");
+        return Result.ok(service.groupAdd(num(body.get("event_id")), str(body.get("group_no")),
+                num(body.get("team_id"))));
+    }
+
+    @PostMapping("/group/remove")
+    public Result<?> groupRemove(@RequestBody Map<String, Object> body) {
+        Perm.require("sch.draw");
+        return Result.ok(service.groupRemove(num(body.get("event_id")), num(body.get("team_id"))));
+    }
+
     @PostMapping("/validate")
     public Result<?> validate(@RequestBody Map<String, Object> body) {
         Perm.require("sch.validate");

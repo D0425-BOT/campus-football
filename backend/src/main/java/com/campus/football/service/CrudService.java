@@ -15,7 +15,10 @@ import java.util.*;
 @Service
 public class CrudService {
     private final CrudMapper mapper;
-    public CrudService(CrudMapper mapper) { this.mapper = mapper; }
+    private final SeasonLifecycleService seasonLifecycle;
+    public CrudService(CrudMapper mapper, SeasonLifecycleService seasonLifecycle) {
+        this.mapper = mapper; this.seasonLifecycle = seasonLifecycle;
+    }
 
     /** 每张表允许按关键字模糊搜索的列（白名单） */
     private static final Map<String, List<String>> KEYWORD_COLS = new HashMap<>();
@@ -153,6 +156,8 @@ public class CrudService {
     public Map<String, Object> update(String table, long id, Map<String, Object> data) {
         Map<String, Object> clean = cleanData(table, data, false);
         if (clean.isEmpty()) throw new BizException("没有可更新的字段");
+        // 赛季状态流转：单向、录分前置、结束自动停用赛事
+        if ("d08_season".equals(table)) seasonLifecycle.onUpdate(id, clean);
         try {
             mapper.update(table, id, clean);
         } catch (DuplicateKeyException e) {

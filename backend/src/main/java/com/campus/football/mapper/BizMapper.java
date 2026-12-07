@@ -203,4 +203,15 @@ public interface BizMapper {
     @Select("SELECT s.* FROM d15_schedule s WHERE s.match_status = 3 AND s.id NOT IN "
             + "(SELECT match_id FROM d21_score) ORDER BY s.match_time")
     List<Map<String, Object>> finishedWithoutScore();
+
+    /** 赛季未录分比赛数：赛程已到「待确认」及以上，但成绩记录缺失或比分仍为空 */
+    @Select("SELECT COUNT(*) FROM d15_schedule s LEFT JOIN d21_score g ON g.match_id = s.id "
+            + "WHERE s.season_id = #{seasonId} AND s.match_status >= 2 "
+            + "AND (g.id IS NULL OR g.home_score IS NULL OR g.away_score IS NULL)")
+    int unscoredMatchesOfSeason(@Param("seasonId") long seasonId);
+
+    /** 赛季结束/归档：把该赛季下所有赛事置为停用（status=0） */
+    @Update("UPDATE d10_event SET status = 0, update_time = NOW() "
+            + "WHERE season_id = #{seasonId} AND status = 1")
+    int disableEventsOfSeason(@Param("seasonId") long seasonId);
 }

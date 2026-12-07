@@ -4,15 +4,14 @@
     <h3>抽签编排 → 赛程发布 → 裁判指派</h3>
     <PageTip text="编排时可一键抽签。发布前会检查：同一场地同一时段只排一场、同一裁判同日不连续执裁、同队两场至少间隔 48 小时；检查通过后才可发布。" />
     <div class="toolbar">
-      <el-select v-model="eventId" style="width:230px">
-        <el-option label="2026 春季十一人制联赛" :value="1" />
-        <el-option label="2026 春季五人制杯赛" :value="2" />
+      <el-select v-model="eventId" style="width:260px" placeholder="选择赛事" @change="onEventChange">
+        <el-option v-for="e in events" :key="e.id" :label="e.event_name" :value="e.id" />
       </el-select>
       <el-date-picker v-model="startDate" type="date" value-format="YYYY-MM-DD" placeholder="起始日期" style="width:170px"/>
       <el-button v-if="can('sch.draw')" type="primary" @click="draw">一键抽签编排</el-button>
       <el-button v-if="can('sch.publish')" type="success" :disabled="!draftCount" @click="publish">发布赛程（校验冲突）</el-button>
       <span v-if="can('sch.publish') && !draftCount && rows.length" class="muted">已全部发布</span>
-      <el-button @click="load">刷新</el-button>
+      <el-button @click="refreshAll">刷新</el-button>
     </div>
   </div>
 
@@ -79,14 +78,34 @@ import { ElMessage } from 'element-plus'
 import request from '../api/request'
 import { can, is } from '../utils/perm'
 
-const eventId = ref(1), seasonId = ref(1), startDate = ref('2026-04-01')
-const rows = ref([]), assigns = ref([]), teams = ref([]), venues = ref([]), referees = ref([])
+const eventId = ref(null), seasonId = ref(null), startDate = ref('2026-04-01')
+const rows = ref([]), assigns = ref([]), teams = ref([]), venues = ref([]), referees = ref([]), events = ref([])
 const checked = ref(false), errors = ref([])
 const check = reactive({ venue_id: 1, home_team_id: 1, away_team_id: 2, match_time: '2026-03-07 14:00:00', slot_minutes: 90, referee_id: 0, self_id: 0 })
 const assignForm = reactive({ match_id: null, referee_id: 1, role_type: 1 })
 const draftCount = computed(() => rows.value.filter(r => !r.publish_status).length)
 
+async function loadEvents() {
+  const d = await request.get('/data/d10_event', { params: { size: 200 } })
+  events.value = (d?.rows || []).filter(e => Number(e.status) === 1) // 只显示正常状态的赛事
+  if (!events.value.length) return
+  // 当前选中项若已停用/被删，自动切到第一个可用赛事
+  if (!events.value.some(e => e.id === eventId.value)) {
+    eventId.value = events.value[0].id
+    seasonId.value = events.value[0].season_id
+  } else {
+    const cur = events.value.find(e => e.id === eventId.value)
+    seasonId.value = cur?.season_id ?? seasonId.value
+  }
+}
+function onEventChange() {
+  const cur = events.value.find(e => e.id === eventId.value)
+  seasonId.value = cur?.season_id ?? null
+  load()
+}
 async function load() {
+  if (!eventId.value) await loadEvents()
+  if (!eventId.value) { rows.value = []; return }
   const [s, a, t, v, r] = await Promise.all([
     request.get('/m04/schedules', { params: { eventId: eventId.value } }),
     request.get('/m04/assigns'),
@@ -111,5 +130,6 @@ async function doAssign() {
   await request.post('/m04/assign', { ...assignForm })
   ElMessage.success('指派成功'); load()
 }
-onMounted(load)
+async function refreshAll() { await loadEvents(); await load() }
+onMounted(refreshAll)
 </script>

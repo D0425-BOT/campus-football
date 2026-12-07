@@ -62,6 +62,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted, watch } from 'vue'
+const emit = defineEmits(['saved'])
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Search, Refresh, Plus, Download } from '@element-plus/icons-vue'
 import request from '../api/request'
@@ -104,7 +105,7 @@ async function loadRefs() {
 }
 
 /** 表格列：码值 / 外键 / 标志位自动翻译成中文，页面无需逐个配置 */
-const cols = computed(() => props.columns.map(c => {
+const cols = computed(() => props.columns.filter(c => c.prop !== 'id').map(c => {
   if (!dictOf(props.table, c.prop) && c.map) return c
   return {
     ...c,
@@ -189,6 +190,7 @@ async function save() {
       else await request.post('/data/' + props.table, body)
       ElMessage.success(editing.value ? '修改成功' : '新增成功')
       dialog.value = false; load(editing.value ? page.value : 1)
+      emit('saved')
     } finally { saving.value = false }
   })
 }

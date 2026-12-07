@@ -1,0 +1,66 @@
+package com.campus.football.service;
+
+import com.campus.football.common.BizException;
+import com.campus.football.mapper.BizMapper;
+import com.campus.football.mapper.CrudMapper;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Map;
+
+/**
+ * 赛季状态流转：单向 1进行中 → 2已结束 → 3已归档，不允许回退。
+ * 结束/归档前必须把该赛季所有比赛的分数录入完毕；状态一旦离开「进行中」，
+ * 该赛季下所有赛事自动置为停用，不能再报名、编排、录分。
+ */
+@Service
+public class SeasonLifecycleService {
+    private final CrudMapper crud;
+    private final BizMapper biz;
+
+    public SeasonLifecycleService(CrudMapper crud, BizMapper biz) {
+        this.crud = crud; this.biz = biz;
+    }
+
+    /**
+     * 赛季状态变更钩子，由通用更新服务在保存 d08_season 前调用。
+     * 只在 status 字段真正发生变化时做校验和联动。
+     *
+     * @param seasonId 赛季 ID
+     * @param changes  本次提交的字段（含可能的新 status）
+     */
+    @Transactional
+    public void onUpdate(long seasonId, Map<String, Object> changes) {
+        if (!changes.containsKey("status")) return;
+        Map<String, Object> old = crud.get("d08_season", seasonId);
+        if (old == null) throw new BizException("赛季不存在");
+
+        int cur = num(old.get("status"));
+        int next = num(changes.get("status"));
+        if (next == cur) return;
+
+        // 状态必须落在 1/2/3
+        if (next < 1 || next > 3)
+            throw new BizException("赛季状态只能是 1进行中 / 2已结束 / 3已归档");
+
+        // 单向流转，不允许回退（结束/归档后不能再改回进行中，归档后不能再改回已结束）
+        if (next < cur)
+            throw new BizException("赛季状态不能回退：一旦结束或归档就无法改回「进行中」");
+
+        // 结束/归档前置条件：本赛季度所有比赛分数录完
+        if (cur < 2 && next >= 2) {
+            int pending = biz.unscoredMatchesOfSeason(seasonId);
+            if (pending > 0)
+                throw new BizException("还有 " + pending + " 场比赛未录入分数，请先完成全部录分再结束赛季");
+        }
+
+        // 状态离开「进行中」→ 联动停用该赛季下所有赛事
+        if (next >= 2) biz.disableEventsOfSeason(seasonId);
+    }
+
+    private static int num(Object o) {
+        if (o == null) return 0;
+        try { return Integer.parseInt(String.valueOf(o).trim()); }
+        catch (Exception e) { return 0; }
+    }
+}

@@ -73,7 +73,7 @@ step(7,"COLLEGE","学院跨院报送-违规(team10属学院10)","POST","/m03/reg
 # 接下来的加人 / 报送才能由学院端按真实职责办理，而不是借学校端绕过职责矩阵。
 call("PUT","/data/d05_team/10",{"college_id":1},"SCHOOL")
 step(8,"COLLEGE","添加球员到team10(10→11人)","POST","/m03/roster/add",
-     {"team_id":10,"event_id":1,"user_id":1191,"jersey_no":11,"position":"中场"},"ok")
+     {"team_id":10,"event_id":1,"season_id":1,"user_id":1191,"jersey_no":11,"position":"中场"},"ok")
 reg = step(9,"COLLEGE","报送名单-正常(team10已满11人)","POST","/m03/registration/submit",
      {"team_id":10,"event_id":1,"season_id":1},"ok","11-20人校验通过")
 regid = reg["id"]

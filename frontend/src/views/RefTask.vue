@@ -120,10 +120,12 @@
 
         <h4 style="margin-top:16px">红黄牌判罚（自动结算停赛）</h4>
         <div class="toolbar">
-          <el-select v-model="cardForm.match_id" placeholder="选择比赛" style="width:280px">
+          <el-select v-model="cardForm.match_id" placeholder="选择比赛" style="width:280px" @change="loadCardPlayers">
             <el-option v-for="m in matches" :key="m.id" :label="m.match_no + ' ' + (m.home_name||'') + ' vs ' + (m.away_name||'')" :value="m.id" />
           </el-select>
-          <el-input-number v-model="cardForm.player_id" :min="1" />
+          <el-select v-model="cardForm.player_id" placeholder="选择球员" style="width:160px" filterable>
+            <el-option v-for="p in cardPlayers" :key="p.user_id" :label="(p.player_name || p.account_no || '球员') + ' · ' + p.jersey_no + '号'" :value="p.user_id" />
+          </el-select>
           <el-select v-model="cardForm.card_type" style="width:110px">
             <el-option label="黄牌" :value="1" /><el-option label="红牌" :value="2" />
           </el-select>
@@ -223,7 +225,15 @@ const roleTypeName = v => ({ 1: '主裁', 2: '助理裁判', 3: '第四官员' }
 const tab = ref('task')
 const tasks = ref([]), matches = ref([]), fouls = ref([]), events = ref([])
 const form = reactive({ match_id: null, home: 1, away: 0 })
-const cardForm = reactive({ match_id: null, player_id: 1002, card_type: 1, foul_desc: '黄牌：战术犯规' })
+const cardForm = reactive({ match_id: null, player_id: null, card_type: 1, foul_desc: '' })
+const cardPlayers = ref([])
+async function loadCardPlayers() {
+  cardPlayers.value = []; cardForm.player_id = null
+  if (!cardForm.match_id) return
+  const p = await request.get('/m05/precheck/' + cardForm.match_id).catch(() => null)
+  if (!p) return
+  cardPlayers.value = [...(p.home_roster || []), ...(p.away_roster || [])]
+}
 const eventTypes = ['进球', '点球', '乌龙球', '助攻', '换人', '补时']
 const abnormalTypes = ['场外人员闯入', '天气中断', '球队罢赛', '设施故障']
 

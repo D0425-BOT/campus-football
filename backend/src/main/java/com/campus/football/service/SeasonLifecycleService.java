@@ -58,6 +58,25 @@ public class SeasonLifecycleService {
         if (next >= 2) biz.disableEventsOfSeason(seasonId);
     }
 
+    /**
+     * 赛事状态变更钩子：赛季已结束/归档时，赛事不能从停用改回正常，
+     * 防止通过通用表格绕过赛季联动。
+     */
+    @Transactional
+    public void onEventUpdate(long eventId, Map<String, Object> changes) {
+        if (!changes.containsKey("status")) return;
+        int next = num(changes.get("status"));
+        if (next != 1) return; // 只允许校验「恢复为正常」，其它状态由业务规则管
+        Map<String, Object> ev = crud.get("d10_event", eventId);
+        if (ev == null) return;
+        Object sid = ev.get("season_id");
+        if (sid == null) return;
+        Map<String, Object> season = crud.get("d08_season", ((Number) sid).longValue());
+        int seasonStatus = season == null ? 0 : num(season.get("status"));
+        if (seasonStatus >= 2)
+            throw new BizException("赛事恢复被拦下：所属赛季已结束或归档，赛事不能再改为正常");
+    }
+
     private static int num(Object o) {
         if (o == null) return 0;
         try { return Integer.parseInt(String.valueOf(o).trim()); }

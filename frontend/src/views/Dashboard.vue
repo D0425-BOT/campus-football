@@ -2,8 +2,8 @@
 <div class="page">
   <div class="card"><h3>数据看板</h3><p class="desc">参赛规模、比赛完成率、判罚分布与队伍排名，支持按赛季、赛事查看。</p></div>
   <div class="grid">
-    <div class="stat"><div class="label">比赛总场次</div><div class="value">{{ d.match_count || 0 }}</div><div class="sub">2026 赛季</div></div>
-    <div class="stat"><div class="label">参赛队伍</div><div class="value">{{ d.standings?.length || 0 }}</div><div class="sub">10 个学院</div></div>
+    <div class="stat"><div class="label">比赛总场次</div><div class="value">{{ d.match_count || 0 }}</div><div class="sub">{{ d.season?.season_name || '全部赛季' }}</div></div>
+    <div class="stat"><div class="label">参赛队伍</div><div class="value">{{ d.team_count || 0 }}</div><div class="sub">参赛学院</div></div>
     <div class="stat"><div class="label">判罚记录</div><div class="value">{{ cardTotal }}</div><div class="sub">黄牌 + 红牌</div></div>
     <div class="stat"><div class="label">待办事项</div><div class="value">{{ d.todos?.length || 0 }}</div><div class="sub">未办结</div></div>
   </div>

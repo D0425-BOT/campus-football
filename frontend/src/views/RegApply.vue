@@ -50,9 +50,8 @@
       <el-select v-model="teamId" style="width:220px" placeholder="选择队伍">
         <el-option v-for="t in teams" :key="t.id" :label="t.team_name" :value="t.id" />
       </el-select>
-      <el-select v-model="eventId" style="width:200px">
-        <el-option label="2026 春季十一人制联赛" :value="1" />
-        <el-option label="2026 春季五人制杯赛" :value="2" />
+      <el-select v-model="eventId" style="width:200px" placeholder="选择赛事" @change="onEventChange">
+        <el-option v-for="e in events" :key="e.id" :label="e.event_name" :value="e.id" />
       </el-select>
       <el-button @click="loadRoster">查看名单</el-button>
       <el-button v-if="can('reg.submit')" type="primary" @click="submitReg">报送名单（校验 11–20 人）</el-button>
@@ -94,6 +93,11 @@
 
   <el-dialog v-if="can('qual.apply')" v-model="applyDlg" title="提交参赛资格申请" width="480px">
     <el-form :model="applyForm" ref="applyRef" label-width="110px" :rules="applyRules">
+      <el-form-item label="赛季" prop="season_id">
+        <el-select v-model="applyForm.season_id" style="width:100%" placeholder="选择赛季">
+          <el-option v-for="s in seasons" :key="s.id" :label="s.season_name" :value="s.id" />
+        </el-select>
+      </el-form-item>
       <el-form-item label="体检合格" prop="physical_ok">
         <el-select v-model="applyForm.physical_ok"><el-option label="合格" :value="1"/><el-option label="不合格" :value="0"/></el-select>
       </el-form-item>
@@ -123,15 +127,45 @@ import request from '../api/request'
 import { can, is, roleName } from '../utils/perm'
 
 const quals = ref([]), regs = ref([]), roster = ref([]), teams = ref([])
-const teamId = ref(1), eventId = ref(1), seasonId = ref(1)
+const seasons = ref([]), events = ref([])
+const teamId = ref(1), eventId = ref(null), seasonId = ref(null)
 const applyDlg = ref(false), addDlg = ref(false), applyRef = ref()
-const applyForm = reactive({ physical_ok: 1, insurance_ok: 1 })
-const applyRules = { physical_ok:[{required:true,message:'请选择',trigger:'change'}], insurance_ok:[{required:true,message:'请选择',trigger:'change'}] }
+const applyForm = reactive({ season_id: null, physical_ok: 1, insurance_ok: 1 })
+const applyRules = {
+  season_id:[{required:true,message:'请选择赛季',trigger:'change'}],
+  physical_ok:[{required:true,message:'请选择',trigger:'change'}],
+  insurance_ok:[{required:true,message:'请选择',trigger:'change'}]
+}
 const addForm = reactive({ user_id: 1001, jersey_no: '99', position: '中场' })
 const stTxt = v => ({0:'待审',1:'通过',2:'退回'})[v] || '待审'
 const stTag = v => ({0:'warning',1:'success',2:'danger'})[v] || 'warning'
 
+async function loadMeta() {
+  // 赛季与赛事动态加载：只显示进行中赛季、正常状态赛事
+  const [sd, ed] = await Promise.all([
+    request.get('/data/d08_season', { params: { size: 200 } }),
+    request.get('/data/d10_event', { params: { size: 200 } })
+  ])
+  seasons.value = (sd?.rows || []).filter(s => Number(s.status) === 1)
+  if (!seasons.value.length) seasons.value = sd?.rows || []
+  events.value = (ed?.rows || []).filter(e => Number(e.status) === 1)
+  if (!events.value.length) events.value = ed?.rows || []
+  if (!applyForm.season_id && seasons.value.length) applyForm.season_id = seasons.value[0].id
+  if (!eventId.value && events.value.length) {
+    eventId.value = events.value[0].id
+    seasonId.value = events.value[0].season_id
+  } else if (eventId.value) {
+    const cur = events.value.find(e => e.id === eventId.value)
+    seasonId.value = cur?.season_id ?? seasonId.value
+  }
+}
+function onEventChange() {
+  const cur = events.value.find(e => e.id === eventId.value)
+  seasonId.value = cur?.season_id ?? null
+  loadRoster()
+}
 async function loadAll() {
+  await loadMeta()
   const [q, r, t] = await Promise.all([
     request.get('/m03/qualifications'), request.get('/m03/registrations'),
     request.get('/data/d05_team', { params: { size: 100 } })
@@ -162,7 +196,11 @@ async function approve(row, status) {
 async function doApply() {
   await applyRef.value.validate(async ok => {
     if (!ok) return
-    await request.post('/m03/qualification/apply', { ...applyForm })
+    await request.post('/m03/qualification/apply', {
+      season_id: applyForm.season_id,
+      physical_ok: applyForm.physical_ok,
+      insurance_ok: applyForm.insurance_ok
+    })
     ElMessage.success('申请已提交'); applyDlg.value = false; loadAll()
   })
 }

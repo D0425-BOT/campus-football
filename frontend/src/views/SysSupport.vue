@@ -46,9 +46,6 @@
       <el-tab-pane label="附件与文件管理" name="d27_attachment">
         <CrudTable v-bind="S.d27_attachment" table="d27_attachment" />
       </el-tab-pane>
-      <el-tab-pane label="消息中心" name="d37_message">
-        <CrudTable v-bind="S.d37_message" table="d37_message" />
-      </el-tab-pane>
       <el-tab-pane label="数据画像与统计" name="d40_statistics">
         <CrudTable v-bind="S.d40_statistics" table="d40_statistics" />
       </el-tab-pane>

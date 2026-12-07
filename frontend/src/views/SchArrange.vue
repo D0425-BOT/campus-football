@@ -61,7 +61,7 @@
       <div v-else><b>✗ 发现 {{ errors.length }} 条冲突，编排会被拦下：</b>
         <div v-for="(e,i) in errors" :key="i">· {{ e }}</div></div>
     </div>
-    <p class="muted">提示：可把开赛时间设为 <code>2026-03-07 14:00:00</code>、场地选「东区足球场」，查看冲突检查效果。</p>
+    <p class="muted">提示：把开赛时间改成与已有比赛相同、场地选同一个，即可查看冲突检查效果。</p>
   </div>
 
   <div class="card">
@@ -112,7 +112,12 @@ const rows = ref([]), assigns = ref([]), teams = ref([]), venues = ref([]), refe
 const groupRows = ref([]), groupNo = ref('A')
 const inGroupCount = computed(() => groupRows.value.filter(r => r.group_id).length)
 const checked = ref(false), errors = ref([])
-const check = reactive({ venue_id: 1, home_team_id: 1, away_team_id: 2, match_time: '2026-03-07 14:00:00', slot_minutes: 90, referee_id: 0, self_id: 0 })
+function tomorrow() {
+  const d = new Date(); d.setDate(d.getDate() + 1)
+  const p = n => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} 14:00:00`
+}
+const check = reactive({ venue_id: 1, home_team_id: 1, away_team_id: 2, match_time: tomorrow(), slot_minutes: 90, referee_id: 0, self_id: 0 })
 const assignForm = reactive({ match_id: null, referee_id: 1, role_type: 1 })
 const draftCount = computed(() => rows.value.filter(r => !r.publish_status).length)
 

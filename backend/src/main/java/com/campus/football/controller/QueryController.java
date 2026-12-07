@@ -29,7 +29,10 @@ public class QueryController {
     @GetMapping("/standings")
     public Result<?> standings(@RequestParam(defaultValue = "0") long eventId) { return Result.ok(biz.standings(eventId)); }
     @GetMapping("/scorers")
-    public Result<?> scorers() { return Result.ok(biz.scorerRank()); }
+    public Result<?> scorers(@RequestParam(defaultValue = "0") long eventId) { return Result.ok(biz.scorerRank(eventId)); }
+
+    @GetMapping("/current-season")
+    public Result<?> currentSeason() { return Result.ok(biz.currentSeason()); }
     @GetMapping("/scores")
     public Result<?> scores(@RequestParam(defaultValue = "0") long eventId) { return Result.ok(scoreService.scores(eventId)); }
     @GetMapping("/suspensions")
@@ -37,7 +40,12 @@ public class QueryController {
     @GetMapping("/notices")
     public Result<?> notices() { return Result.ok(biz.notices()); }
     @GetMapping("/todos")
-    public Result<?> todos() { return Result.ok(biz.pendingTodos(myId())); }
+    public Result<?> todos(@RequestParam(defaultValue = "0") int all) {
+        // 学校端可传 all=1 查看全局待办（只展示，操作仍按职责隔离）
+        boolean school = "SCHOOL".equals(AuthContext.roleCode());
+        long receiver = (all == 1 && school) ? 0L : myId();
+        return Result.ok(biz.pendingTodos(receiver));
+    }
     @GetMapping("/rules")
     public Result<?> rules() { return Result.ok(rule.current()); }
     @GetMapping("/states")
@@ -48,14 +56,15 @@ public class QueryController {
     public Result<Map<String, Object>> dashboard(@RequestParam(defaultValue = "0") long eventId) {
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("match_count", biz.matchCount(eventId));
-        d.put("team_count", 20);
-        d.put("score_status", biz.scoreStatusStat());
-        d.put("card_stat", biz.cardStat());
+        d.put("team_count", biz.teamCountByEvent(eventId));
+        d.put("score_status", biz.scoreStatusStat(eventId));
+        d.put("card_stat", biz.cardStat(eventId));
         d.put("standings", biz.standings(eventId));
-        d.put("scorers", biz.scorerRank());
+        d.put("scorers", biz.scorerRank(eventId));
         d.put("notices", biz.notices());
         d.put("todos", biz.pendingTodos(myId()));
         d.put("rules", rule.current());
+        d.put("season", biz.currentSeason());
         return Result.ok(d);
     }
 

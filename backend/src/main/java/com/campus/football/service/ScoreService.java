@@ -49,6 +49,8 @@ public class ScoreService {
         if (home < 0 || away < 0) throw new BizException("比分不能为负数");
         assertMyMatch(matchId);
         Map<String, Object> m = crud.get("d15_schedule", matchId);
+        Object evId = m.get("event_id");
+        if (evId != null) crud.assertEventOpen(((Number) evId).longValue());
         if (((Number) m.getOrDefault("publish_status", 0)).intValue() != 1)
             throw new BizException("录入被拦下：赛程尚未发布");
         // 比赛必须处于「进行中(2)」或「待确认(3)」：待开赛不可抢录，已确认须先走回退

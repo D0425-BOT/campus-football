@@ -45,7 +45,8 @@ public class RegistrationService {
     /** 学生提交参赛资格申请 */
     @Transactional
     public Map<String, Object> apply(Map<String, Object> body) {
-        long seasonId = lng(body.get("season_id"), 1);
+        long seasonId = lng(body.get("season_id"), 0);
+        if (seasonId <= 0) throw new BizException("资格申请被拦下：请选择赛季后再提交");
         long userId = AuthContext.userId() == null ? lng(body.get("user_id"), 5) : AuthContext.userId();
         long collegeId = AuthContext.orgId() == null ? lng(body.get("college_id"), 1) : AuthContext.orgId();
         // 学院编号必须由服务端归属决定，且必须在学院表中存在（防止前端伪造不存在的 college_id）
@@ -94,9 +95,11 @@ public class RegistrationService {
     public Map<String, Object> submitRegistration(Map<String, Object> body) {
         long teamId = lng(body.get("team_id"), 0);
         long eventId = lng(body.get("event_id"), 0);
-        long seasonId = lng(body.get("season_id"), 1);
+        long seasonId = lng(body.get("season_id"), 0);
         if (teamId <= 0 || eventId <= 0) throw new BizException("队伍与赛事不能为空");
+        if (seasonId <= 0) throw new BizException("报送被拦下：请确认赛事所属赛季");
         assertMyTeam(teamId);
+        crud.assertEventOpen(eventId);
 
         int count = biz.rosterCount(teamId, eventId);
         int min = rule.rosterMin(), max = rule.rosterMax();
@@ -108,6 +111,12 @@ public class RegistrationService {
         dup.put("team_id", teamId); dup.put("event_id", eventId);
         long exists = crud.count("d12_registration", dup, null, Collections.emptyList());
         if (exists > 0) throw new BizException("该队伍在本赛事已报送过名单，不可重复报送");
+
+        // 资格校验：名单里每个人都 must 通过本赛季两级资格审核（赛季通用口径）
+        List<String> unqualified = biz.unqualifiedNamesOfRoster(teamId, eventId, seasonId);
+        if (!unqualified.isEmpty())
+            throw new BizException("名单报送被拦下：以下球员未通过本赛季资格审核，请先完成审核："
+                    + String.join("、", unqualified));
 
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("reg_no", NoGen.of("R"));
@@ -148,8 +157,11 @@ public class RegistrationService {
     public Map<String, Object> addRosterPlayer(Map<String, Object> body) {
         long teamId = lng(body.get("team_id"), 0), eventId = lng(body.get("event_id"), 0);
         long userId = lng(body.get("user_id"), 0);
+        long seasonId = lng(body.get("season_id"), 0);
         if (teamId <= 0 || eventId <= 0 || userId <= 0) throw new BizException("队伍、赛事、球员不能为空");
+        if (seasonId <= 0) throw new BizException("添加被拦下：请确认赛事所属赛季");
         assertMyTeam(teamId);
+        crud.assertEventOpen(eventId);
         int count = biz.rosterCount(teamId, eventId);
         if (count >= rule.rosterMax())
             throw new BizException("添加被拦下：名单已达上限 " + rule.rosterMax() + " 人（基线 v2）");
@@ -157,9 +169,11 @@ public class RegistrationService {
         dup.put("team_id", teamId); dup.put("event_id", eventId); dup.put("user_id", userId);
         if (crud.count("d13_roster", dup, null, Collections.emptyList()) > 0)
             throw new BizException("该球员已在名单中，不能重复添加");
+        if (biz.qualifiedOfSeason(seasonId, userId) == 0)
+            throw new BizException("添加被拦下：该球员未通过本赛季资格审核（学院初审 + 学校复核），请先完成审核");
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("team_id", teamId); d.put("event_id", eventId); d.put("user_id", userId);
-        d.put("season_id", lng(body.get("season_id"), 1));
+        d.put("season_id", seasonId);
         d.put("jersey_no", String.valueOf(body.getOrDefault("jersey_no", count + 1)));
         d.put("position", String.valueOf(body.getOrDefault("position", "中场")));
         d.put("list_status", 1);

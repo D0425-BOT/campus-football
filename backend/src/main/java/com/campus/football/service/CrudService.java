@@ -158,6 +158,8 @@ public class CrudService {
         if (clean.isEmpty()) throw new BizException("没有可更新的字段");
         // 赛季状态流转：单向、录分前置、结束自动停用赛事
         if ("d08_season".equals(table)) seasonLifecycle.onUpdate(id, clean);
+        // 赛事状态回填校验：赛季已结束时不能把赛事改回正常
+        if ("d10_event".equals(table)) seasonLifecycle.onEventUpdate(id, clean);
         try {
             mapper.update(table, id, clean);
         } catch (DuplicateKeyException e) {
@@ -166,6 +168,18 @@ public class CrudService {
             throw new BizException("修改失败：数据格式不正确（" + shortReason(e) + "）");
         }
         return mapper.get(table, id);
+    }
+
+    /**
+     * 公共校验：赛事必须存在且处于「正常」状态（status=1）。
+     * 赛季结束后赛事自动停用，报名/加人/录分/判罚等写操作统一走这里拦截。
+     */
+    public void assertEventOpen(long eventId) {
+        Map<String, Object> ev = mapper.get("d10_event", eventId);
+        if (ev == null) throw new BizException("赛事不存在，请重新选择");
+        Object st = ev.get("status");
+        int status = (st instanceof Number) ? ((Number) st).intValue() : 0;
+        if (status != 1) throw new BizException("该赛事已停用，不能再办理报名、录分等业务");
     }
 
     @Transactional

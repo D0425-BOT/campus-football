@@ -6,8 +6,7 @@
     <div class="toolbar">
       <el-select v-model="eventId" style="width:230px" @change="load">
         <el-option label="全部赛事" :value="0" />
-        <el-option label="2026 春季十一人制联赛" :value="1" />
-        <el-option label="2026 春季五人制杯赛" :value="2" />
+        <el-option v-for="e in events" :key="e.id" :label="e.event_name" :value="e.id" />
       </el-select>
       <el-button @click="load">刷新</el-button>
     </div>
@@ -73,14 +72,20 @@ import { ref, onMounted } from 'vue'
 import request from '../api/request'
 const tab = ref('schedule'), eventId = ref(0)
 const schedule = ref([]), standings = ref([]), scorers = ref([]), scores = ref([]), suspensions = ref([])
+const events = ref([])
 async function load() {
   const p = { eventId: eventId.value }
   const [a,b,c,d,e] = await Promise.all([
     request.get('/query/schedule', { params: p }), request.get('/query/standings', { params: p }),
-    request.get('/query/scorers'), request.get('/query/scores', { params: p }), request.get('/query/suspensions')
+    request.get('/query/scorers', { params: p }), request.get('/query/scores', { params: p }),
+    request.get('/query/suspensions')
   ])
   schedule.value = a || []; standings.value = b || []; scorers.value = c || []
   scores.value = d || []; suspensions.value = e || []
 }
-onMounted(load)
+async function loadEvents() {
+  const d = await request.get('/data/d10_event', { params: { size: 200 } })
+  events.value = (d?.rows || []).filter(e => Number(e.status) === 1)
+}
+onMounted(async () => { await loadEvents(); await load() })
 </script>

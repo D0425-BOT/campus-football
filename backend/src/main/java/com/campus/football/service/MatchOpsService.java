@@ -81,6 +81,7 @@ public class MatchOpsService {
         res.put("suspensions", sus);
         res.put("conflicts", conflicts);
         res.put("match_status", st);
+        res.put("event_id", eventId);
         res.put("can_start", st == 1 && conflicts.isEmpty());
         res.put("tip", conflicts.isEmpty()
                 ? "双方名单未命中停赛名单，核对无误后可开赛"
@@ -106,6 +107,8 @@ public class MatchOpsService {
     @Transactional
     public Map<String, Object> confirmStart(long matchId) {
         Map<String, Object> pre = precheck(matchId);
+        Object evId = pre.get("event_id");
+        if (evId != null) crud.assertEventOpen(((Number) evId).longValue());
         int st = (int) pre.get("match_status");
         if (st != 1)
             throw new BizException("开赛被拦下：当前比赛状态不是「待开赛」（当前值 " + st + "），不能重复开赛");

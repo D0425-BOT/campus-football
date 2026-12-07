@@ -6,8 +6,8 @@
       ? '在这里受理并裁定学生申诉，也可查看全校判罚与停赛情况。判罚由裁判端录入。'
       : '在这里提交申诉，查看本人判罚与停赛记录。黄牌累计两张或红牌会停赛一场；申诉须在比赛结束或公示结束后 48 小时内提交，同一事项只能申诉一次。'" />
     <div class="toolbar">
-      <el-button v-if="can('disc.card')" type="primary" @click="cardDlg = true">录入判罚（自动结算停赛）</el-button>
-      <el-button v-if="can('disc.appeal')" @click="appealDlg = true">提交申诉（校验 48h）</el-button>
+      <el-button v-if="can('disc.card')" type="primary" @click="resetForms(); cardDlg = true">录入判罚（自动结算停赛）</el-button>
+      <el-button v-if="can('disc.appeal')" @click="resetForms(); appealDlg = true">提交申诉（校验 48h）</el-button>
       <el-button @click="load">刷新</el-button>
     </div>
   </div>
@@ -58,7 +58,7 @@
 
   <div class="card">
     <h3>申诉与裁定</h3>
-    <div class="toolbar" v-if="can('disc.verdict')"><el-button size="small" type="success" @click="verdictDlg = true">作出裁定</el-button></div>
+    <div class="toolbar" v-if="can('disc.verdict')"><el-button size="small" type="success" @click="resetForms(); verdictDlg = true">作出裁定</el-button></div>
     <el-table :data="appeals" border stripe size="small" max-height="260">
       <el-table-column prop="appeal_no" label="申诉编号" width="160" />
       <el-table-column prop="applicant_name" label="申请人" width="140" />
@@ -73,8 +73,12 @@
 
   <el-dialog v-if="can('disc.card')" v-model="cardDlg" title="录入判罚" width="480px">
     <el-form :model="cardForm" label-width="110px">
-      <el-form-item label="比赛ID"><el-input-number v-model="cardForm.match_id" :min="1" style="width:100%"/></el-form-item>
-      <el-form-item label="球员ID"><el-input-number v-model="cardForm.player_id" :min="1" style="width:100%"/></el-form-item>
+      <el-form-item label="比赛"><el-select v-model="cardForm.match_id" style="width:100%" placeholder="选择比赛" @change="onCardMatchChange">
+        <el-option v-for="m in matchOptions" :key="m.id" :label="m.match_no + ' ' + m.home_name + ' vs ' + m.away_name" :value="m.id" />
+      </el-select></el-form-item>
+      <el-form-item label="球员"><el-select v-model="cardForm.player_id" style="width:100%" placeholder="先从名单中选择比赛" filterable>
+        <el-option v-for="p in playerOptions" :key="p.user_id" :label="(p.player_name || p.account_no || '球员') + ' · ' + p.jersey_no + '号'" :value="p.user_id" />
+      </el-select></el-form-item>
       <el-form-item label="牌型"><el-select v-model="cardForm.card_type" style="width:100%">
         <el-option label="黄牌" :value="1"/><el-option label="红牌" :value="2"/></el-select></el-form-item>
       <el-form-item label="说明"><el-input v-model="cardForm.foul_desc" /></el-form-item>
@@ -85,16 +89,20 @@
 
   <el-dialog v-if="can('disc.appeal')" v-model="appealDlg" title="提交申诉" width="480px">
     <el-form :model="appealForm" label-width="110px">
-      <el-form-item label="比赛ID"><el-input-number v-model="appealForm.match_id" :min="1" style="width:100%"/></el-form-item>
+      <el-form-item label="比赛"><el-select v-model="appealForm.match_id" style="width:100%" placeholder="选择比赛">
+        <el-option v-for="m in matchOptions" :key="m.id" :label="m.match_no + ' ' + m.home_name + ' vs ' + m.away_name" :value="m.id" />
+      </el-select></el-form-item>
       <el-form-item label="理由"><el-input v-model="appealForm.reason" type="textarea" :rows="3" /></el-form-item>
     </el-form>
-    <p class="muted">用已结束很久的比赛（如 ID 1）提交，会看到「超过 48 小时时限」被拦下；用 ID 1 再提交一次，会看到「同一事项只可申诉一次」。</p>
+    <p class="muted">比赛结束或公示结束后 48 小时内可申诉；同一场比赛只能申诉一次，超时或重复提交都会被拦下。</p>
     <template #footer><el-button @click="appealDlg=false">取消</el-button><el-button type="primary" @click="doAppeal">提交</el-button></template>
   </el-dialog>
 
   <el-dialog v-if="can('disc.verdict')" v-model="verdictDlg" title="作出裁定" width="480px">
     <el-form :model="verdictForm" label-width="110px">
-      <el-form-item label="申诉ID"><el-input-number v-model="verdictForm.appeal_id" :min="1" style="width:100%"/></el-form-item>
+      <el-form-item label="申诉"><el-select v-model="verdictForm.appeal_id" style="width:100%" placeholder="选择申诉">
+        <el-option v-for="a in appeals" :key="a.id" :label="a.appeal_no + ' · ' + (a.reason || '')" :value="a.id" />
+      </el-select></el-form-item>
       <el-form-item label="裁定类型"><el-select v-model="verdictForm.verdict_type" style="width:100%">
         <el-option v-for="t in ['维持','改判','撤销']" :key="t" :label="t" :value="t" /></el-select></el-form-item>
       <el-form-item label="裁定内容"><el-input v-model="verdictForm.verdict" type="textarea" :rows="3" /></el-form-item>
@@ -111,15 +119,32 @@ import request from '../api/request'
 import { can, is, roleName, ownerOf } from '../utils/perm'
 const fouls = ref([]), suspensions = ref([]), appeals = ref([]), accRows = ref([])
 const cardDlg = ref(false), appealDlg = ref(false), verdictDlg = ref(false)
-const cardForm = reactive({ match_id: 6, player_id: 1002, card_type: 1, foul_desc: '黄牌：战术犯规' })
-const appealForm = reactive({ match_id: 1, appeal_type: 1, reason: '对判罚有异议，申请复核' })
-const verdictForm = reactive({ appeal_id: 1, verdict_type: '维持', verdict: '维持原判', changed: false })
+const matchOptions = ref([]), playerOptions = ref([])
+const cardForm = reactive({ match_id: null, player_id: null, card_type: 1, foul_desc: '' })
+const appealForm = reactive({ match_id: null, appeal_type: 1, reason: '' })
+const verdictForm = reactive({ appeal_id: null, verdict_type: '维持', verdict: '', changed: false })
+
+function resetForms() {
+  Object.assign(cardForm, { match_id: null, player_id: null, card_type: 1, foul_desc: '' })
+  Object.assign(appealForm, { match_id: null, appeal_type: 1, reason: '' })
+  Object.assign(verdictForm, { appeal_id: null, verdict_type: '维持', verdict: '', changed: false })
+  playerOptions.value = []
+}
+async function onCardMatchChange() {
+  playerOptions.value = []
+  const m = matchOptions.value.find(x => x.id === cardForm.match_id)
+  if (!m || !m.event_id) return
+  const d = await request.get('/data/d13_roster', { params: { event_id: m.event_id, size: 200 } })
+  playerOptions.value = d?.rows || []
+}
 
 async function load() {
-  const [f, s, a] = await Promise.all([
-    request.get('/m07/fouls'), request.get('/m07/suspensions'), request.get('/m07/appeals')
+  const [f, s, a, m] = await Promise.all([
+    request.get('/m07/fouls'), request.get('/m07/suspensions'), request.get('/m07/appeals'),
+    request.get('/m06/matches')
   ])
   fouls.value = f || []; suspensions.value = s || []; appeals.value = a || []
+  matchOptions.value = (m || []).filter(x => Number(x.match_status) >= 2) // 已开赛的比赛才能录判罚
   // 由判罚记录聚合出「球员 × 赛事」累计视图（前端同源呈现，与后端 v_card_accumulation 一致）
   const map = new Map()
   for (const x of fouls.value) {

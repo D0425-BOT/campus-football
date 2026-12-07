@@ -179,22 +179,36 @@ public interface BizMapper {
 
     @Select("SELECT a.id AS player_id, a.user_name AS player_name, t.team_name, COUNT(*) AS goals "
             + "FROM d18_match_event e LEFT JOIN d01_account a ON a.id = e.player_id "
-            + "LEFT JOIN d05_team t ON t.id = e.team_id WHERE e.event_type = 1 "
+            + "LEFT JOIN d05_team t ON t.id = e.team_id "
+            + "LEFT JOIN d15_schedule s ON s.id = e.match_id "
+            + "WHERE e.event_type = 1 AND (#{eventId} = 0 OR s.event_id = #{eventId}) "
             + "GROUP BY a.id, a.user_name, t.team_name ORDER BY goals DESC, a.id")
-    List<Map<String, Object>> scorerRank();
+    List<Map<String, Object>> scorerRank(@Param("eventId") long eventId);
 
     @Select("SELECT COUNT(*) FROM d15_schedule WHERE #{eventId} = 0 OR event_id = #{eventId}")
     int matchCount(@Param("eventId") long eventId);
 
-    @Select("SELECT score_status, COUNT(*) AS cnt FROM d21_score GROUP BY score_status")
-    List<Map<String, Object>> scoreStatusStat();
+    /** 队伍数：按赛事分组统计（赛事的参赛队伍即分组表中的队伍）；eventId=0 统计全部队伍 */
+    @Select("SELECT COUNT(*) FROM d14_group WHERE #{eventId} = 0 OR event_id = #{eventId}")
+    int teamCountByEvent(@Param("eventId") long eventId);
 
-    @Select("SELECT card_type, COUNT(*) AS cnt FROM d19_foul_record GROUP BY card_type")
-    List<Map<String, Object>> cardStat();
+    @Select("SELECT score_status, COUNT(*) AS cnt FROM d21_score "
+            + "WHERE #{eventId} = 0 OR event_id = #{eventId} GROUP BY score_status")
+    List<Map<String, Object>> scoreStatusStat(@Param("eventId") long eventId);
 
-    /** 待办按接收人隔离：P15 / P18 / P22 / P28 各端只看自己的待办 */
+    @Select("SELECT card_type, COUNT(*) AS cnt FROM d19_foul_record "
+            + "WHERE #{eventId} = 0 OR event_id = #{eventId} GROUP BY card_type")
+    List<Map<String, Object>> cardStat(@Param("eventId") long eventId);
+
+    /** 当前进行中的赛季（没有则返回 null），供首页/看板显示赛季名 */
+    @Select("SELECT id, season_no, season_name FROM d08_season WHERE status = 1 "
+            + "ORDER BY id DESC LIMIT 1")
+    Map<String, Object> currentSeason();
+
+    /** 待办按接收人隔离：P15 / P18 / P22 / P28 各端只看自己的待办；userId=0 表示全局（仅学校端） */
     @Select("SELECT t.* FROM d38_todo t WHERE t.todo_status = 0 "
-            + "AND (t.receiver_id = #{userId} OR t.receiver_id IS NULL) ORDER BY t.due_time, t.id")
+            + "AND (#{userId} = 0 OR t.receiver_id = #{userId} OR t.receiver_id IS NULL) "
+            + "ORDER BY t.due_time, t.id")
     List<Map<String, Object>> pendingTodos(@Param("userId") long userId);
 
     @Select("SELECT * FROM d39_notice WHERE recall_flag = 0 ORDER BY publish_time DESC LIMIT 20")
@@ -239,4 +253,19 @@ public interface BizMapper {
     @Select("SELECT COUNT(*) FROM d12_registration WHERE event_id = #{eventId} "
             + "AND team_id = #{teamId} AND approve_status = 1")
     int approvedTeamOfEvent(@Param("eventId") long eventId, @Param("teamId") long teamId);
+
+    /** 该球员在本赛季是否通过两级资格审核（赛季通用口径：资格对赛季下所有赛事有效） */
+    @Select("SELECT COUNT(*) FROM d11_qualification WHERE season_id = #{seasonId} "
+            + "AND user_id = #{userId} AND review_status = 1 AND school_review_status = 1")
+    int qualifiedOfSeason(@Param("seasonId") long seasonId, @Param("userId") long userId);
+
+    /** 名单中未通过本赛季资格审核的球员姓名列表 */
+    @Select("SELECT a.user_name FROM d13_roster r "
+            + "LEFT JOIN d01_account a ON a.id = r.user_id "
+            + "WHERE r.team_id = #{teamId} AND r.event_id = #{eventId} "
+            + "AND NOT EXISTS (SELECT 1 FROM d11_qualification q "
+            + "  WHERE q.season_id = #{seasonId} AND q.user_id = r.user_id "
+            + "  AND q.review_status = 1 AND q.school_review_status = 1)")
+    List<String> unqualifiedNamesOfRoster(@Param("teamId") long teamId, @Param("eventId") long eventId,
+                                          @Param("seasonId") long seasonId);
 }

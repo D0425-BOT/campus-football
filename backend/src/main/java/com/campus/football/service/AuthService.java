@@ -35,8 +35,8 @@ public class AuthService {
         MENUS.put("M11_DASHBOARD",  new String[]{"数据看板", "/dashboard", "DataLine", "11"});
         MENUS.put("M12_NOTICE",     new String[]{"通知公告", "/notice/list", "Bell", "12"});
         MENUS.put("M13_VENUE_APPROVE", new String[]{"训练场地审批", "/venue/approve", "Document", "13"});
-        MENUS.put("M14_COLLEGE_COORD", new String[]{"学院协同办理", "/college/coord", "Tickets", "14"});
-        MENUS.put("M15_STU_ATTEND",   new String[]{"训练打卡与请假", "/stu/attend", "Calendar", "15"});
+        MENUS.put("M14_COLLEGE_COORD", new String[]{"学院业务总览", "/college/coord", "Tickets", "14"});
+        MENUS.put("M15_STU_ATTEND",   new String[]{"训练出勤总览", "/stu/attend", "Calendar", "15"});
         MENUS.put("M16_SYS_SUPPORT",  new String[]{"系统支撑与闭环", "/sys/support", "Tools", "16"});
         MENUS.put("M17_MESSAGE",      new String[]{"消息中心", "/message/list", "ChatDotRound", "17"});
     }

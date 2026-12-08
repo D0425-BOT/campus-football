@@ -101,6 +101,8 @@ public class FileController {
             cond.put("biz_type", c);
         }
         if (bizId > 0) cond.put("biz_id", bizId);
+        // 与下载接口同口径：学校端可看全部，其余端只能列出本人上传的附件元数据
+        if (!"SCHOOL".equals(AuthContext.roleCode())) cond.put("upload_by", me());
         List<Map<String, Object>> rows =
                 crud.list("d27_attachment", cond, null, Collections.emptyList(), "id DESC", 100, 0);
         for (Map<String, Object> r : rows)

@@ -100,6 +100,15 @@ public class StudentController {
         String reason = str(body.get("reason"));
         if (reason.isBlank() || reason.trim().length() < 3)
             throw new BizException("请假提交被拦下：请填写请假事由（不少于 3 个字）");
+        // 训练计划必须已下发、且属于本人所在队伍，否则学生对别的队（或未发布计划）请假会污染教练考勤
+        Map<String, Object> plan = crud.get("d28_training_plan", planId);
+        Object pub = plan.get("publish_status");
+        if (!(pub instanceof Number) || ((Number) pub).intValue() != 1)
+            throw new BizException("请假提交被拦下：该训练计划尚未下发，不能请假");
+        Object teamObj = plan.get("team_id");
+        long teamId = (teamObj instanceof Number) ? ((Number) teamObj).longValue() : 0;
+        if (teamId <= 0 || mapper.inMyTeam(me(), teamId) == 0)
+            throw new BizException("请假提交被拦下：该训练计划不属于你所在队伍，不能请假");
         Map<String, Object> row = new LinkedHashMap<>();
         row.put("plan_id", planId);
         row.put("user_id", me());

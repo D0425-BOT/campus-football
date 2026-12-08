@@ -66,6 +66,10 @@ public interface StudentMapper {
             + "AND p.team_id IN (SELECT team_id FROM d13_roster WHERE user_id = #{uid} AND list_status = 1)")
     int plannedCount(@Param("uid") long uid);
 
+    /** 本人是否在指定队伍的有效名单里（请假前核对训练计划归属） */
+    @Select("SELECT COUNT(*) FROM d13_roster WHERE user_id = #{uid} AND team_id = #{teamId} AND list_status = 1")
+    int inMyTeam(@Param("uid") long uid, @Param("teamId") long teamId);
+
     /** 最近 10 场本人所在队伍参与、且已公示的比赛（学生数据范围限本人本队） */
     @Select("SELECT s.match_no, s.match_time, sc.home_score, sc.away_score, sc.score_status, "
             + " ht.team_name AS home_name, at.team_name AS away_name "

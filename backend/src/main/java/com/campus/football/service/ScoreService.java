@@ -39,8 +39,10 @@ public class ScoreService {
     private static int intOf(Object o) { return o == null ? 0 : ((Number) o).intValue(); }
     private long collegeOf(long teamId) {
         if (teamId == 0) return 0L;
-        Map<String, Object> t = crud.get("d05_team", teamId);
-        return t == null || t.get("college_id") == null ? 0L : ((Number) t.get("college_id")).longValue();
+        // 确认成绩需要读参赛双方队伍的学院归属，属于跨院业务查询。
+        // 必须走专用 Mapper，不能走通用 CRUD（学院端行级守卫只允许读本院队伍，会误拦对方学院）。
+        Long c = biz.collegeIdOfTeam(teamId);
+        return c == null ? 0L : c;
     }
 
     /**

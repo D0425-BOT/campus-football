@@ -382,6 +382,7 @@ public class CrudService {
         TableMeta.get(table);
         Map<String, Object> row = mapper.get(table, id);
         if (row == null) throw new BizException("记录不存在");
+        ScopeGuard.assertOwned(table, row);
         Map<String, Object> res = new LinkedHashMap<>();
         String nameCol = RECORD_NAME_COL.get(table);
         res.put("table", table);

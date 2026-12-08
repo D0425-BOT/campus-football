@@ -242,26 +242,26 @@ const stats = [
   { title: '数据画像', desc: '个人表现一目了然' }
 ]
 const accounts = [
-  { name: '学校端', no: '20260001' }, { name: '学院端', no: '20260002' },
-  { name: '裁判端', no: '20260003' }, { name: '教练端', no: '20260004' },
-  { name: '学生端', no: '20260005' }
+  { name: '学校端', no: 'SCH001' }, { name: '学院端', no: 'COL000' },
+  { name: '裁判端', no: 'REF001' }, { name: '教练端', no: 'COA001' },
+  { name: '学生端', no: 'STU001' }
 ]
 const roles = [
   { code: 'SCHOOL', short: '学校', name: '学校端', icon: 'School', color: '#2563eb', desc: '整个联赛的组织者与最终裁定者。',
     duties: ['复核参赛名单', '发布赛程', '管理成绩公示与归档', '处理停赛与申诉'],
-    no: '20260001' },
+    no: 'SCH001' },
   { code: 'COLLEGE', short: '学院', name: '学院端', icon: 'OfficeBuilding', color: '#7c3aed', desc: '本院队伍的第一责任人。',
     duties: ['参赛资格初审', '维护本院名单', '核对赛况、确认成绩', '协同办理训练与场地'],
-    no: '20260002' },
+    no: 'COL000' },
   { code: 'REFEREE', short: '裁判', name: '裁判端', icon: 'Stamp', color: '#dc2626', desc: '比赛现场的执行与记录者。',
     duties: ['接收执裁任务', '赛前名单与停赛核对', '比分、事件、红黄牌录入', '异常上报与记录单签字'],
-    no: '20260003' },
+    no: 'REF001' },
   { code: 'COACH', short: '教练', name: '教练端', icon: 'Basketball', color: '#ea580c', desc: '围绕训练与阵容做文章。',
     duties: ['制定训练计划', '训练打卡与请假', '查看阵容与球员数据', '上传训练资料'],
-    no: '20260004' },
+    no: 'COA001' },
   { code: 'STUDENT', short: '学生', name: '学生端', icon: 'User', color: '#059669', desc: '球员本人，从报名到画像一站式。',
     duties: ['申请参赛资格', '查看审核进度与赛程', '训练打卡与请假', '查看个人数据与消息'],
-    no: '20260005' }
+    no: 'STU001' }
 ]
 const features = [
   { title: '报名与两级资格审核', icon: 'EditPen', color: '#2563eb',

@@ -41,11 +41,11 @@ ANOMALIES = []
 MYSQL_ASSIST = []
 
 BASE_ACCOUNTS = {
-    "SCHOOL": "20260001",
-    "COLLEGE": "20260002",
-    "COACH": "20260004",
-    "STUDENT": "20260005",
-    "REF1": "20260003",
+    "SCHOOL": "SCH001",
+    "COLLEGE": "COL000",
+    "COACH": "COA001",
+    "STUDENT": "STU001",
+    "REF1": "REF001",
 }
 
 
@@ -257,7 +257,7 @@ for r, acc in BASE_ACCOUNTS.items():
 
 # 环境准备：辅助裁判账号 9001-9003 有 d07 裁判档案，但缺 d02_user_role，登录后 role_code 为空，
 # 无法调用裁判端接口。由学校端按现有「账号与权限」功能补齐角色，使一键指派结果全部可用。
-for uid, acc in [(9001, "REF20260001"), (9002, "REF20260002"), (9003, "REF20260003")]:
+for uid, acc in [(9001, "REF002"), (9002, "REF003"), (9003, "REF004")]:
     rows = find_rows(call("GET", "/data/d02_user_role?user_id=%d&size=20" % uid, token=TOKENS["SCHOOL"]).get("data"))
     has = any(str(x.get("role_code")) == "REFEREE" for x in rows)
     if not has:
@@ -307,7 +307,7 @@ for suffix, captain in [("A", 1001), ("B", 1002), ("C", 1003)]:
               "college_id": 1, "season_id": season_id,
               "captain_id": captain, "coach_id": 4},
              expect="ok", pre="学院 / 赛季 / 队长 / 教练均为有效外键",
-             note="必填 team_no / team_name；college_id=1 便于学院端 20260002 办理报名")
+             note="必填 team_no / team_name；college_id=1 便于学院端 COL000 办理报名")
     team_ids.append(need_id(t))
 IDS["team_ids"] = team_ids
 
@@ -375,7 +375,7 @@ step(PHASE3, "SCHOOL", "学校端越级做学院初审", "POST", "/m03/qualifica
      {"id": qual_id, "status": 1}, expect="block", pre="无",
      note="初审只能学院端；五端职责矩阵 + 后端 Perm 双重拦截")
 q = step(PHASE3, "COLLEGE", "学院端查看资格审核列表", "GET", "/m03/qualifications",
-         expect="ok", pre="学院端 20260002 归属学院 1",
+         expect="ok", pre="学院端 COL000 归属学院 1",
          note="数据范围按 COALESCE(账号.org_id, 申请.college_id) 过滤")
 assert any(x.get("id") == qual_id for x in find_rows(q)), "学院端看不到新申请"
 step(PHASE3, "COLLEGE", "学院初审通过", "POST", "/m03/qualification/college-review",
@@ -487,7 +487,7 @@ step(PHASE4, "SCHOOL", "一键指派（无待指派事项）", "POST", "/m04/ass
 # 5. 启动与开赛（逐场，按指派结果用对应裁判账号）
 # =====================================================================
 PHASE5 = "5 启动与开赛"
-ref_accounts = {1: "20260003", 2: "REF20260001", 3: "REF20260002", 4: "REF20260003"}
+ref_accounts = {1: "REF001", 2: "REF002", 3: "REF003", 4: "REF004"}
 match_referee = {}
 
 # 先建立「场次 -> (裁判档案, 裁判账号, 指派记录)」映射。
@@ -498,7 +498,7 @@ for m in matches:
     a = call("GET", "/data/d16_referee_assign?match_id=%d&size=20" % mid, token=TOKENS["SCHOOL"])
     rows = find_rows(a.get("data"))
     rid = int(rows[0].get("referee_id") or 0) if rows else 0
-    acc = ref_accounts.get(rid, "20260003")
+    acc = ref_accounts.get(rid, "REF001")
     if acc not in TOKENS:
         login(acc)
     match_referee[mid] = (rid, acc, rows)

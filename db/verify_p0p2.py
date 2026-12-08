@@ -104,11 +104,11 @@ UPDATE d21_score SET score_status = '待确认', publish_time = NULL, confirm_ti
 DELETE FROM d27_attachment WHERE biz_type = 5 AND biz_id = 8;
 """)
 
-t_school, d_school = login("20260001")
-t_college, d_college = login("20260002")
-t_ref, d_ref = login("20260003")
-t_coach, d_coach = login("20260004")
-t_stu, d_stu = login("20260005")
+t_school, d_school = login("SCH001")
+t_college, d_college = login("COL000")
+t_ref, d_ref = login("REF001")
+t_coach, d_coach = login("COA001")
+t_stu, d_stu = login("STU001")
 check(0, "五个演示账号登录", all([t_school, t_college, t_ref, t_coach, t_stu]),
       "学校/学院/裁判/教练/学生")
 

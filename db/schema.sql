@@ -1050,11 +1050,11 @@ INSERT IGNORE INTO `d10_event` (`id`, `event_no`, `season_id`, `event_name`, `ev
 -- 五端测试账号（D1）
 INSERT IGNORE INTO `d01_account`
  (`id`, `account_no`, `user_name`, `phone`, `password_hash`, `default_role`, `org_id`, `account_status`) VALUES
- (1, '20260001', '学校管理员', '13800000001', '$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC', 1, NULL, 1),
- (2, '20260002', '学院负责人', '13800000002', '$2a$10$o597qwdX5WAJIG0y.FQvg.glXwaroGQ68UnVuSkRB05tHLP8tWB6G', 2, 1, 1),
- (3, '20260003', '裁判员',     '13800000003', '$2a$10$V7buY95L.FYndtCS3wBFz.Op/k/wBgKZOn9KYkD41.AtE6FKV58YK', 3, NULL, 1),
- (4, '20260004', '教练员',     '13800000004', '$2a$10$jDrDjM02fqCHGB/wg4rSseGFMHXyXhnarFX/2PfTtLVU724dO/Sp6', 4, 1, 1),
- (5, '20260005', '学生球员',   '13800000005', '$2a$10$1g1AGGznODlRDzYRu/LH2eIk9KdN7/Et9uSHT5XL21W2RHF.MN1PG', 5, 1, 1);
+ (1, 'SCH001', '学校管理员', '13800000001', '$2a$10$GJAwT.NwGDhMivr498EBkemL4ujYDrsZyYAJIMG0Q0YwGGiWOU2yC', 1, NULL, 1),
+ (2, 'COL000', '学院负责人', '13800000002', '$2a$10$o597qwdX5WAJIG0y.FQvg.glXwaroGQ68UnVuSkRB05tHLP8tWB6G', 2, 1, 1),
+ (3, 'REF001', '裁判员',     '13800000003', '$2a$10$V7buY95L.FYndtCS3wBFz.Op/k/wBgKZOn9KYkD41.AtE6FKV58YK', 3, NULL, 1),
+ (4, 'COA001', '教练员',     '13800000004', '$2a$10$jDrDjM02fqCHGB/wg4rSseGFMHXyXhnarFX/2PfTtLVU724dO/Sp6', 4, 1, 1),
+ (5, 'STU001', '学生球员',   '13800000005', '$2a$10$1g1AGGznODlRDzYRu/LH2eIk9KdN7/Et9uSHT5XL21W2RHF.MN1PG', 5, 1, 1);
 
 -- 账号—角色—数据范围（D2）
 INSERT IGNORE INTO `d02_user_role`

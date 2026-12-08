@@ -59,15 +59,15 @@ import { useAuthStore } from '../store/auth'
 const router = useRouter(), route = useRoute(), auth = useAuthStore()
 const formRef = ref(), loading = ref(false)
 // 演示环境预填账号与密码，方便五端快速体验；正式部署时必须清空默认密码
-const form = reactive({ accountNo: route.query.account || '20260001', password: route.query.account ? '' : 'Football@2026' })
+const form = reactive({ accountNo: route.query.account || 'SCH001', password: route.query.account ? '' : 'Football@2026' })
 const rules = {
   accountNo: [{ required: true, message: '请输入账号', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 const accounts = [
-  { no: '20260001', name: '学校端' }, { no: '20260002', name: '学院端' },
-  { no: '20260003', name: '裁判端' }, { no: '20260004', name: '教练端' },
-  { no: '20260005', name: '学生端' }
+  { no: 'SCH001', name: '学校端' }, { no: 'COL000', name: '学院端' },
+  { no: 'REF001', name: '裁判端' }, { no: 'COA001', name: '教练端' },
+  { no: 'STU001', name: '学生端' }
 ]
 function fill(a) { form.accountNo = a.no; form.password = 'Football@2026' }
 async function doLogin() {

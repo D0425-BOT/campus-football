@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 import json, urllib.request, urllib.error, time, os
 API = "http://127.0.0.1:8080/api"
-ACC = {"SCHOOL":"20260001","COLLEGE":"20260002","REFEREE":"20260003","COACH":"20260004","STUDENT":"20260005"}
+ACC = {"SCHOOL":"SCH001","COLLEGE":"COL000","REFEREE":"REF001","COACH":"COA001","STUDENT":"STU001"}
 T = {}
 def call(method, path, body=None, role=None):
     h = {"Content-Type":"application/json"}

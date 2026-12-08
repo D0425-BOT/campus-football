@@ -130,9 +130,9 @@ for i, row in enumerate(coach_rows):
 w("INSERT IGNORE INTO `d02_user_role` (`id`,`user_id`,`role_id`,`role_code`,`scope_type`,`scope_id`) VALUES")
 for i, row in enumerate(coach_roles):
     w(row + (";" if i == len(coach_roles) - 1 else ","))
-w("-- 学院1主教练 20260004 归属队伍保持 TEAM001")
+w("-- 学院1主教练（账号 id=4）归属队伍保持 TEAM001")
 w("UPDATE `d02_user_role` SET `role_code`='COACH', `scope_type`=3, `scope_id`=1")
-w(" WHERE `user_id`=(SELECT id FROM (SELECT id FROM `d01_account` WHERE `account_no`='20260004') t) AND `role_code`='COACH';")
+w(" WHERE `user_id`=4 AND `role_code`='COACH';")
 w("")
 
 w("-- 6) 学生 200 名：每院 20 名")
@@ -147,6 +147,32 @@ w("DELETE FROM `d01_account` WHERE `id`=1020 AND `account_no`='STU1020';")
 w("-- 兜底：所有学生账号都必须有 STUDENT 角色行")
 w("INSERT IGNORE INTO `d02_user_role` (`user_id`,`role_id`,`role_code`,`scope_type`,`scope_id`)")
 w("SELECT a.`id`, 5, 'STUDENT', 4, a.`id` FROM `d01_account` a WHERE a.`default_role`=5;")
+w("")
+
+w("-- 6.5) 统一账号编号为「字母前缀 + 3 位序号」，看账号即可辨认角色与序号")
+w("--   SCH001 学校管理员 / COL000 总学院管理员 / COL001-010 本院管理员（按学院）")
+w("--   REF001-015 裁判 / COA001-020 教练（每院 2 名）/ STU001-200 学生（每院 20 名）")
+renames = [(1, "SCH001"), (2, "COL000")]
+for c in range(1, 11):
+    renames.append((9200 if c == 1 else 9100 + (c - 1), f"COL{c:03d}"))
+renames.append((3, "REF001"))
+for i in range(3):
+    renames.append((9001 + i, f"REF{i+2:03d}"))
+for i in range(11):
+    renames.append((9301 + i, f"REF{i+5:03d}"))
+renames.append((4, "COA001"))
+for i in range(19):
+    renames.append((9401 + i, f"COA{i+2:03d}"))
+renames.append((5, "STU001"))
+for i in range(19):
+    renames.append((1001 + i, f"STU{i+2:03d}"))
+for i in range(180):
+    renames.append((1021 + i, f"STU{i+21:03d}"))
+for aid, no in renames:
+    w(f"UPDATE `d01_account` SET `account_no`='{no}' WHERE `id`={aid};")
+w("-- 裁判姓名统一为 裁判员01-15")
+for n in range(1, 16):
+    w(f"UPDATE `d01_account` SET `user_name`='裁判员{n:02d}' WHERE `account_no`='REF{n:03d}';")
 w("")
 
 w("-- 7) 权限表保持 17 行（含学校端报表中心 M18_REPORT），由 sample_data.sql 维护")

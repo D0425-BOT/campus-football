@@ -38,6 +38,10 @@ public interface MatchOpsMapper {
             + "ORDER BY l.start_flag DESC, r.jersey_no, l.id")
     List<Map<String, Object>> lineupOf(@Param("matchId") long matchId, @Param("teamId") long teamId);
 
+    /** 教练提交/撤回阵容的专用状态更新：带队伍条件，双重防止跨队篡改 */
+    @Update("UPDATE d32_lineup SET lineup_status = #{status} WHERE id = #{id} AND team_id = #{teamId}")
+    int setLineupStatus(@Param("id") long id, @Param("status") int status, @Param("teamId") long teamId);
+
     /** 该赛事中尚未执行完的停赛（exec_status=0 且未豁免） */
     @Select("SELECT p.id, p.player_id, p.suspend_rounds, p.source_card, a.user_name AS player_name "
             + "FROM d20_suspension p LEFT JOIN d01_account a ON a.id = p.player_id "

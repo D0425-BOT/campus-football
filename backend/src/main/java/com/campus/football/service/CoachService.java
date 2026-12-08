@@ -182,6 +182,7 @@ public class CoachService {
 
         Map<String, Object> cond = new LinkedHashMap<>();
         cond.put("match_id", matchId);
+        cond.put("team_id", team);
         List<Map<String, Object>> mine = crud.list("d32_lineup", cond,
                 null, Collections.emptyList(), "id", 200, 0);
         for (Map<String, Object> r : mine)
@@ -213,9 +214,7 @@ public class CoachService {
         }
 
         for (Map<String, Object> r : mine) {
-            Map<String, Object> patch = new LinkedHashMap<>();
-            patch.put("lineup_status", 1);
-            crud.update("d32_lineup", num(r.get("id")), patch);
+            ops.setLineupStatus(num(r.get("id")), 1, team);
         }
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("match_id", matchId);
@@ -231,15 +230,18 @@ public class CoachService {
         Perm.require("lineup.submit");
         long team = myTeam();
         Map<String, Object> m = crud.get("d15_schedule", matchId);
+        if (num(m.get("home_team_id")) != team && num(m.get("away_team_id")) != team)
+            throw new BizException("撤回被拦下：本队不是这场比赛的参赛方");
         if (num(m.get("match_status")) >= 2)
             throw new BizException("撤回被拦下：比赛已经开始，出场阵容不可再改");
         Map<String, Object> cond = new LinkedHashMap<>();
         cond.put("match_id", matchId);
+        cond.put("team_id", team);
         int n = 0;
         for (Map<String, Object> r : crud.list("d32_lineup", cond,
                 null, Collections.emptyList(), "id", 200, 0)) {
             if (num(r.get("lineup_status")) == 1) {
-                crud.update("d32_lineup", num(r.get("id")), Collections.singletonMap("lineup_status", 0));
+                ops.setLineupStatus(num(r.get("id")), 0, team);
                 n++;
             }
         }

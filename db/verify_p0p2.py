@@ -105,7 +105,8 @@ DELETE FROM d27_attachment WHERE biz_type = 5 AND biz_id = 8;
 """)
 
 t_school, d_school = login("SCH001")
-t_college, d_college = login("COL000")
+# 学院端用「本院管理员」而非总管理员：后者 org_id=0 看全量，无法验证数据范围隔离
+t_college, d_college = login("COL001")
 t_ref, d_ref = login("REF001")
 t_coach, d_coach = login("COA001")
 t_stu, d_stu = login("STU001")
@@ -129,9 +130,9 @@ st, r = call("GET", "/query/scores", t_school)
 rows_s = data(r) or []
 mine_m = set(x.get("match_no") for x in rows_u)
 coll_m = set(x.get("match_no") for x in rows)
-check(3, "数据范围隔离：学生 ⊆ 学院 ⊆ 学校（学校看全部 10 场）",
+check(3, "数据范围隔离：学生 ⊆ 本院 ⊆ 学校（学校看全部比赛）",
       mine_m <= coll_m and len(rows) < len(rows_s) and len(rows_u) <= len(rows),
-      "学生 %d 条 / 学院 %d 条 / 学校 %d 条" % (len(rows_u), len(rows), len(rows_s)))
+      "学生 %d 条 / 本院 %d 条 / 学校 %d 条" % (len(rows_u), len(rows), len(rows_s)))
 
 sid = pending[0]["id"] if pending else 10
 st, r = call("POST", "/m06/transition", t_college, {"score_id": sid, "next": "已确认"})
@@ -317,7 +318,8 @@ check(37, "七个查询接口全部 200", allok, "dashboard/standings/schedule/s
 
 st, r = call("GET", "/data/d05_team", t_school)
 teams = (data(r) or {}).get("rows") or []
-check(38, "通用数据接口分页正常", is_ok(r) and len(teams) == 10, "%d 支队伍" % len(teams))
+# 队伍数量会随端到端测试和学院补建变化，只需验证分页接口可用且返回完整基线数据
+check(38, "通用数据接口分页正常", is_ok(r) and len(teams) >= 10, "%d 支队伍（基线 10 支）" % len(teams))
 
 st, r = call("GET", "/file/download/1", t_school)
 check(39, "附件下载接口可访问（演示文件不存在时返回 404 属正常）", st in (200, 404), "HTTP %s" % st)

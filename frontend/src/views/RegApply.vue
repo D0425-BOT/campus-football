@@ -2,7 +2,10 @@
 <div class="page">
   <div class="card">
     <h3>报名 → 资格审核 → 名单报送审批</h3>
-    <PageTip text="名单须 11–20 人，经学院初审、学校复核后锁定。" />
+    <PageTip text="名单须 11–20 人，经学院初审、学校复核后锁定。报名截止前可调整名单；学校退回后可修改并重新报送。" />
+    <el-alert v-if="registrationClosed" type="warning" :closable="false" show-icon style="margin-bottom:12px">
+      <template #title>该赛事报名已于 {{ regDeadlineText }} 截止，名单不能调整或报送</template>
+    </el-alert>
     <div class="toolbar">
       <el-button v-if="can('qual.apply')" type="primary"
                  :disabled="qualStatus && qualStatus.can_apply === false"
@@ -67,7 +70,11 @@
         <el-option v-for="e in events" :key="e.id" :label="e.event_name" :value="e.id" />
       </el-select>
       <el-button @click="loadRoster">查看名单</el-button>
-      <el-button v-if="can('reg.submit')" type="primary" @click="submitReg">报送名单</el-button>
+      <el-button v-if="can('reg.submit')" type="primary"
+                 :disabled="!teamId || rosterLocked || registrationClosed" @click="submitReg">
+        {{ registrationClosed ? '报名已截止' : (rosterLocked ? '名单已锁定' : '报送名单') }}
+      </el-button>
+      <span v-if="regDeadlineText" class="muted">报名截止 {{ regDeadlineText }}</span>
       <span class="muted">当前名单 {{ roster.length }} 人</span>
     </div>
     <el-table :data="roster" border stripe size="small" max-height="280">
@@ -79,7 +86,10 @@
         <template #default="{row}"><el-tag size="small" :type="row.locked ? 'info' : 'success'">{{ row.locked ? '已锁定' : '可编辑' }}</el-tag></template>
       </el-table-column>
     </el-table>
-    <el-button v-if="can('roster.add')" style="margin-top:10px" size="small" @click="openAdd" :disabled="!teamId">添加球员</el-button>
+    <el-button v-if="can('roster.add')" style="margin-top:10px" size="small" @click="openAdd"
+               :disabled="!teamId || rosterLocked || registrationClosed">
+      {{ registrationClosed ? '报名已截止' : (rosterLocked ? '名单已锁定' : '添加球员') }}
+    </el-button>
   </div>
 
   <div class="card">
@@ -173,6 +183,23 @@ const canResubmit = computed(() => quals.value.some(q =>
 const stTxt = v => ({0:'待审',1:'通过',2:'退回'})[v] || '待审'
 const stTag = v => ({0:'warning',1:'success',2:'danger'})[v] || 'warning'
 
+// 报名截止：以赛事配置为准，留空表示不限制；前端只做提示，真正的拦截在后端。
+const currentEvent = computed(() => events.value.find(e => Number(e.id) === Number(eventId.value)))
+const regDeadlineText = computed(() => currentEvent.value?.reg_deadline || '')
+const registrationClosed = computed(() => {
+  const v = regDeadlineText.value
+  if (!v) return false
+  const t = new Date(String(v).replace(' ', 'T')).getTime()
+  return Number.isFinite(t) && t < Date.now()
+})
+// 名单锁定只看报送记录：学校通过=锁定；学校退回后 approve_status=2，可继续调整并重新报送。
+const rosterReg = computed(() => regs.value.find(r =>
+  Number(r.team_id) === Number(teamId.value) && Number(r.event_id) === Number(eventId.value)))
+const rosterLocked = computed(() => {
+  const r = rosterReg.value
+  return !!r && (Number(r.locked) === 1 || Number(r.school_review_status) === 1)
+})
+
 async function loadMeta() {
   // 赛季与赛事动态加载：只显示进行中赛季、正常状态赛事
   const [sd, ed] = await Promise.all([
@@ -226,6 +253,8 @@ async function loadRoster() {
   roster.value = r.status === 'fulfilled' ? (r.value || []) : []
 }
 function openAdd() {
+  if (registrationClosed.value) { ElMessage.warning('报名已截止，不能再添加球员'); return }
+  if (rosterLocked.value) { ElMessage.warning('名单已锁定，如需调整请联系学校退回名单'); return }
   addForm.user_ids = []; addForm.jersey_no = ''; addForm.position = '中场'
   loadPlayers()
   addDlg.value = true
@@ -236,6 +265,8 @@ async function review(row, stage, status) {
   ElMessage.success('审核完成'); loadAll()
 }
 async function submitReg() {
+  if (registrationClosed.value) { ElMessage.warning('报名已截止，不能再报送名单'); return }
+  if (rosterLocked.value) { ElMessage.warning('名单已锁定，如需调整请联系学校退回名单'); return }
   if (roster.value.length < 11 || roster.value.length > 20) {
     ElMessage.warning(`名单须 11–20 人才能报送，当前 ${roster.value.length} 人`)
     return
@@ -259,6 +290,8 @@ async function doApply() {
   })
 }
 async function doAdd() {
+  if (registrationClosed.value) { ElMessage.warning('报名已截止，不能再添加球员'); return }
+  if (rosterLocked.value) { ElMessage.warning('名单已锁定，不能再添加球员'); return }
   const ids = Array.isArray(addForm.user_ids) ? addForm.user_ids : []
   if (!ids.length) { ElMessage.warning('请至少选择一名球员'); return }
   if (!teamId.value) { ElMessage.warning('请先选择本院队伍'); return }

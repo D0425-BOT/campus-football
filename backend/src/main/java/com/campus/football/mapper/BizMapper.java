@@ -14,6 +14,16 @@ public interface BizMapper {
     @Select("SELECT COUNT(*) FROM d13_roster WHERE team_id = #{teamId} AND event_id = #{eventId} AND list_status = 1")
     int rosterCount(@Param("teamId") long teamId, @Param("eventId") long eventId);
 
+    /** 报名截止时刻（字符串，NULL=不限制）；加人/报送前统一校验 */
+    @Select("SELECT DATE_FORMAT(reg_deadline, '%Y-%m-%d %H:%i:%s') FROM d10_event WHERE id = #{eventId}")
+    String eventRegDeadline(@Param("eventId") long eventId);
+
+    /** 名单报送记录的审批/锁定状态；FOR UPDATE 防并发审批绕过，必须在事务内调用 */
+    @Select("SELECT id, approve_status, school_review_status, locked FROM d12_registration "
+            + "WHERE team_id = #{teamId} AND event_id = #{eventId} FOR UPDATE")
+    Map<String, Object> registrationLockForUpdate(@Param("teamId") long teamId,
+                                                  @Param("eventId") long eventId);
+
     /** 队伍所属学院编号（学院端归属校验用） */
     @Select("SELECT college_id FROM d05_team WHERE id = #{teamId}")
     Long collegeIdOfTeam(@Param("teamId") long teamId);

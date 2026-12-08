@@ -56,13 +56,14 @@ export const TABLE_SCHEMAS = {
       {prop:'phase',label:'阶段',default:'筹备'},{prop:'status',label:'状态',type:'number',default:1} ]
   },
   d10_event: {
-    title: '赛事与赛制配置', desc: '十一人制 / 五人制，单循环或分组循环加淘汰，积分规则胜3平1负0。',
+    title: '赛事与赛制配置', desc: '十一人制 / 五人制，单循环或分组循环加淘汰，积分规则胜3平1负0。报名截止留空表示不限制。',
     columns: [ {prop:'id',label:'ID',width:80},{prop:'event_no',label:'赛事编号',width:140},{prop:'event_name',label:'赛事名称'},
       {prop:'season_id',label:'赛季',width:100},{prop:'event_type',label:'赛制',width:100,map:v=>v===1?'十一人制':'五人制'},
-      {prop:'status',label:'状态',width:90} ],
+      {prop:'status',label:'状态',width:90},{prop:'reg_deadline',label:'报名截止',width:180} ],
     fields: [ {prop:'event_no',label:'赛事编号',required:true},{prop:'event_name',label:'赛事名称',required:true},
       {prop:'season_id',label:'赛季',type:'number',default:1},{prop:'event_type',label:'赛制',type:'number',default:1},
-      {prop:'status',label:'状态',type:'number',default:1} ]
+      {prop:'status',label:'状态',type:'number',default:1},
+      {prop:'reg_deadline',label:'报名截止',type:'datetime'} ]
   },
   d09_rule: {
     title: '业务规则', desc: '这里集中维护比赛与名单的各项规则参数。',

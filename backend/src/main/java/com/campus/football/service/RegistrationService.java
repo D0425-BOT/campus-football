@@ -6,9 +6,11 @@ import com.campus.football.mapper.CrudMapper;
 import com.campus.football.mapper.FlowMapper;
 import com.campus.football.util.AuthContext;
 import com.campus.football.util.NoGen;
+import com.campus.football.util.TimeUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 /** 报名 → 学院资格初审 → 学校复核 → 名单报送（11–20 人硬校验）→ 名单锁定 */
@@ -322,6 +324,7 @@ public class RegistrationService {
         if (seasonId <= 0) throw new BizException("报送被拦下：请确认赛事所属赛季");
         assertMyTeam(teamId);
         crud.assertEventOpen(eventId);
+        assertRegistrationOpen(eventId);
 
         int count = biz.rosterCount(teamId, eventId);
         int min = rule.rosterMin(), max = rule.rosterMax();
@@ -329,10 +332,17 @@ public class RegistrationService {
             throw new BizException("名单报送被拦下：当前 " + count + " 人，规则要求 " + min + "–" + max
                     + " 人（基线 v2）。请先调整名单人数再报送");
 
-        Map<String, Object> dup = new LinkedHashMap<>();
-        dup.put("team_id", teamId); dup.put("event_id", eventId);
-        long exists = crud.count("d12_registration", dup, null, Collections.emptyList());
-        if (exists > 0) throw new BizException("该队伍在本赛事已报送过名单，不可重复报送");
+        // 已报送过：仅学校退回（approve_status=2）允许原地重报；审批通过/待审/已锁定一律拦下。
+        // 这里先锁行做状态判定，具体重报送资格校验之后再执行，避免绕过两级资格/跨院校验。
+        Map<String, Object> old = biz.registrationLockForUpdate(teamId, eventId);
+        if (old != null) {
+            int approve = intOf(old.get("approve_status"), 0);
+            int locked = intOf(old.get("locked"), 0);
+            if (locked == 1 || approve == 1)
+                throw new BizException("名单已通过学校审批并锁定，不能再报送；如需调整请联系学校退回名单");
+            if (approve != 2)
+                throw new BizException("该队伍在本赛事已报送过名单，正在等待审批，不可重复报送");
+        }
 
         // 资格校验：名单里每个人都 must 通过本赛季两级资格审核（赛季通用口径）
         List<String> unqualified = biz.unqualifiedNamesOfRoster(teamId, eventId, seasonId);
@@ -346,6 +356,22 @@ public class RegistrationService {
             if (!foreign.isEmpty())
                 throw new BizException("名单报送被拦下：以下球员不属于本院，不能进入本院名单："
                         + String.join("、", foreign));
+        }
+
+        // 学校退回后的重报：原地更新原报送记录，重新走学校审批，并恢复审批待办。
+        if (old != null) {
+            long oldId = lng(old.get("id"), 0);
+            flow.resubmitRegistration(oldId, count);
+            flow.unlockRoster(teamId, eventId);
+            flow.reopenRegistrationTodo(oldId);
+            Map<String, Object> res = new LinkedHashMap<>(old);
+            res.put("id", oldId);
+            res.put("roster_count", count);
+            res.put("approve_status", 0);
+            res.put("school_review_status", 0);
+            res.put("locked", 0);
+            res.put("tip", "名单已重新报送，等待学校审批");
+            return res;
         }
 
         Map<String, Object> d = new LinkedHashMap<>();
@@ -377,6 +403,7 @@ public class RegistrationService {
             flow.lockRoster(teamId, eventId);
             flow.registrationDecision(id, 1, 1);
         } else {
+            flow.unlockRoster(lng(r.get("team_id"), 0), lng(r.get("event_id"), 0));
             flow.registrationDecision(id, 2, 0);
         }
         flow.finishTodo(3, id);
@@ -391,6 +418,16 @@ public class RegistrationService {
         if (teamId <= 0 || eventId <= 0 || userId <= 0) throw new BizException("队伍、赛事、球员不能为空");
         assertMyTeam(teamId);
         crud.assertEventOpen(eventId);
+        assertRegistrationOpen(eventId);
+        // 学校审批通过/待审的名单不可再加人；只有学校退回（approve_status=2）或未报送时才允许调整。
+        Map<String, Object> reg = biz.registrationLockForUpdate(teamId, eventId);
+        if (reg != null) {
+            int approve = intOf(reg.get("approve_status"), 0);
+            int school = intOf(reg.get("school_review_status"), 0);
+            int locked = intOf(reg.get("locked"), 0);
+            if (locked == 1 || approve == 1 || school == 1)
+                throw new BizException("名单已通过学校审批并锁定，不能再添加球员；如需调整请联系学校退回名单");
+        }
         int count = biz.rosterCount(teamId, eventId);
         if (count >= rule.rosterMax())
             throw new BizException("添加被拦下：名单已达上限 " + rule.rosterMax() + " 人（基线 v2）");
@@ -448,6 +485,14 @@ public class RegistrationService {
             } catch (Exception ignored) { /* 赛事不存在时沿用兜底值 */ }
         }
         return fallback > 0 ? fallback : 1;
+    }
+
+    /** 报名截止：名单加人 / 首次报送 / 退回后重报统一校验；截止时刻含在内，过了即拦下。 */
+    private void assertRegistrationOpen(long eventId) {
+        LocalDateTime deadline = TimeUtil.toLocalDateTime(biz.eventRegDeadline(eventId));
+        if (deadline != null && LocalDateTime.now().isAfter(deadline))
+            throw new BizException("报名已被拦下：该赛事报名已于 "
+                    + TimeUtil.toDbString(deadline) + " 截止，不能再调整名单或报送");
     }
 
     static long lng(Object o, long def) { try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return def; } }

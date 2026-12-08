@@ -108,6 +108,9 @@ EXTRA = {
     6: [
         "`slot_minutes` INT NOT NULL DEFAULT 90 COMMENT '【补充】单个时段分钟数，编排约束按此时长计算'",
     ],
+    10: [
+        "`reg_deadline` DATETIME NULL COMMENT '【补充】报名截止时刻（含该时刻）；NULL=不限制，学校端在赛事配置中维护'",
+    ],
     9: [
         "`red_suspend_rounds` TINYINT NOT NULL DEFAULT 1 COMMENT '【基线v2】红牌停赛场次，默认 1 场'",
         "`card_carry_scope` VARCHAR(16) NOT NULL DEFAULT 'EVENT' COMMENT '【基线v2】累计维度 EVENT=球员×赛事（不跨赛事，换赛事清零）'",
@@ -606,9 +609,9 @@ INSERT IGNORE INTO `d09_rule`
   2, 1, 1, 'EVENT', 11, 20, 48, 48, 48, NULL, 'v2', '2026-11-14 00:00:00');
 
 -- 赛事（D10）
-INSERT IGNORE INTO `d10_event` (`id`, `event_no`, `season_id`, `event_name`, `event_type`, `status`) VALUES
- (1, 'EVT2026A', 1, '2026 春季十一人制联赛', 1, 1),
- (2, 'EVT2026B', 1, '2026 春季五人制杯赛', 2, 1);
+INSERT IGNORE INTO `d10_event` (`id`, `event_no`, `season_id`, `event_name`, `event_type`, `status`, `reg_deadline`) VALUES
+ (1, 'EVT2026A', 1, '2026 春季十一人制联赛', 1, 1, DATE_ADD(NOW(), INTERVAL 30 DAY)),
+ (2, 'EVT2026B', 1, '2026 春季五人制杯赛', 2, 1, DATE_ADD(NOW(), INTERVAL 30 DAY));
 
 -- 五端测试账号（D1）
 INSERT IGNORE INTO `d01_account`

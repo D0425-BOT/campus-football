@@ -59,6 +59,14 @@ if exist "%CD%\db\migrations\V4__dual_college_score_confirm.sql" (
   )
   echo       成绩确认结构已检查（主队学院 + 客队学院分别确认）
 )
+if exist "%CD%\db\migrations\V5__event_registration_deadline.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V5__event_registration_deadline.sql" >"%TEMP%\cf_v5_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 报名截止字段升级失败，详情见 %TEMP%\cf_v5_migrate.log
+    goto ERR_DB
+  )
+  echo       报名结构已检查（赛事报名截止时间）
+)
 
 echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1

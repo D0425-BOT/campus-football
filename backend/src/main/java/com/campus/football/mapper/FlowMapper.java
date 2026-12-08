@@ -55,6 +55,23 @@ public interface FlowMapper {
             + "WHERE team_id = #{teamId} AND event_id = #{eventId}")
     int lockRoster(@Param("teamId") long teamId, @Param("eventId") long eventId);
 
+    /** 退回/重报时解除名单明细锁，避免历史数据出现「报送单解锁、明细仍锁定」的不一致 */
+    @Update("UPDATE d13_roster SET locked = 0, update_time = NOW() "
+            + "WHERE team_id = #{teamId} AND event_id = #{eventId}")
+    int unlockRoster(@Param("teamId") long teamId, @Param("eventId") long eventId);
+
+    /** 学校退回后重新报送：只允许 approve_status=2 的记录原地重置，重新走学院初审+学校复核 */
+    @Update("UPDATE d12_registration SET roster_count = #{count}, approve_status = 0, "
+            + "college_review_status = 1, school_review_status = 0, locked = 0, "
+            + "submit_time = NOW(), update_time = NOW() "
+            + "WHERE id = #{id} AND approve_status = 2")
+    int resubmitRegistration(@Param("id") long id, @Param("count") int count);
+
+    /** 退回后重报：把学校审批待办重新打开（原待办在退回时已完成） */
+    @Update("UPDATE d38_todo SET todo_status = 0, finish_time = NULL, update_time = NOW() "
+            + "WHERE biz_type = 3 AND biz_id = #{id} AND todo_status = 1")
+    int reopenRegistrationTodo(@Param("id") long id);
+
     // ---------- 编排 ----------
     @Select("SELECT * FROM d15_schedule WHERE event_id = #{eventId} AND publish_status = 0 ORDER BY id")
     List<Map<String, Object>> draftSchedules(@Param("eventId") long eventId);

@@ -22,6 +22,7 @@ db/e2e_event_results.json
 
 # 备份与临时文件
 _bugfix_backup/
+db/backups/
 *.bak
 *.tmp
 *.swp

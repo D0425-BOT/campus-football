@@ -39,6 +39,10 @@ if exist "%CD%\db\migrations\V2__account_logout_discipline_transfer.sql" (
   "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V2__account_logout_discipline_transfer.sql" >nul 2>&1
   echo       数据库结构已检查（账号注销 / 违纪转交字段）
 )
+if exist "%CD%\db\migrations\V3__accounts_matrix_reset.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V3__accounts_matrix_reset.sql" >nul 2>&1
+  echo       账号矩阵已检查（1 学校 / 11 学院 / 15 裁判 / 20 教练 / 200 学生）
+)
 
 echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1
@@ -81,7 +85,9 @@ echo   ============================================================
 echo      启动成功！即将自动打开浏览器
 echo.
 echo      访问地址： http://localhost:5173
-echo      演示账号： 20260001 ~ 20260005
+echo      学校管理员： 20260001      总学院管理员： 20260002
+echo      本院管理员： 20260011-20260020   裁判： 20260003 / REF20260001-REF20260014
+echo      教练： COA01A-COA10B      学生球员： 20260005 / STU1001-STU1200
 echo      统一密码： Football@2026
 echo.
 echo      出现两个黑色窗口是正常的服务进程，不要关闭。

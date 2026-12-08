@@ -100,7 +100,9 @@ reset = mysql("""
 DELETE FROM d18_match_event WHERE match_id = 8;
 DELETE FROM d23_record_sheet WHERE match_id = 8;
 UPDATE d15_schedule SET match_status = 1 WHERE id = 8;
-UPDATE d21_score SET score_status = '待确认', publish_time = NULL, confirm_time = NULL, archive_time = NULL WHERE id = 10;
+UPDATE d21_score SET score_status = '待确认', publish_time = NULL, confirm_time = NULL, archive_time = NULL,
+  home_confirm_status = 0, home_confirm_time = NULL, home_confirm_by = NULL,
+  away_confirm_status = 0, away_confirm_time = NULL, away_confirm_by = NULL WHERE id = 10;
 DELETE FROM d27_attachment WHERE biz_type = 5 AND biz_id = 8;
 """)
 
@@ -135,11 +137,19 @@ check(3, "数据范围隔离：学生 ⊆ 本院 ⊆ 学校（学校看全部比
       "学生 %d 条 / 本院 %d 条 / 学校 %d 条" % (len(rows_u), len(rows), len(rows_s)))
 
 sid = pending[0]["id"] if pending else 10
-st, r = call("POST", "/m06/transition", t_college, {"score_id": sid, "next": "已确认"})
-check(4, "学院端执行「核对确认」→ 已确认", is_ok(r), "score_id=%s %s" % (sid, msg(r)[:50]))
+# 双方学院分别确认：本院确认一次后仍停留「待确认」，对方学院确认后才流转到「已确认」
+st, r = call("POST", "/m06/confirm", t_college, {"score_id": sid})
+x = data(r) or {}
+check(4, "学院端核对后确认本院一方（双方确认制）",
+      is_ok(r) and x.get("score_status") in ("待确认", "已确认"),
+      "score_id=%s 状态=%s %s" % (sid, x.get("score_status"), msg(r)[:40]))
 
 st, r = call("POST", "/m06/transition", t_coach, {"score_id": sid, "next": "已确认"})
 check(5, "教练端越权做成绩确认被拦下", not is_ok(r), msg(r)[:70])
+
+# 客队学院确认，使成绩进入「已确认」，供后续学校端回退断言使用
+t_college_away, _ = login("COL004")
+call("POST", "/m06/confirm", t_college_away, {"score_id": sid})
 
 st, r = call("POST", "/m06/rollback", t_school, {"score_id": sid, "reason": "比分与记录单不一致，退回学院复核"})
 check(6, "学校端回退（已确认 → 待确认）并留痕", is_ok(r), msg(r)[:50])
@@ -333,7 +343,9 @@ mysql("""
 DELETE FROM d18_match_event WHERE match_id = 8;
 DELETE FROM d23_record_sheet WHERE match_id = 8;
 UPDATE d15_schedule SET match_status = 1 WHERE id = 8;
-UPDATE d21_score SET score_status = '待确认', publish_time = NULL, confirm_time = NULL WHERE id = 10;
+UPDATE d21_score SET score_status = '待确认', publish_time = NULL, confirm_time = NULL, archive_time = NULL,
+  home_confirm_status = 0, home_confirm_time = NULL, home_confirm_by = NULL,
+  away_confirm_status = 0, away_confirm_time = NULL, away_confirm_by = NULL WHERE id = 10;
 DELETE FROM d27_attachment WHERE biz_type = 5 AND biz_id = 8;
 """)
 print("演示数据已复位（第 8 场待开赛、成绩 M2026-010 待确认）")

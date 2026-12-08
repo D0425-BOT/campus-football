@@ -167,7 +167,13 @@ EXTRA = {
     ],
     21: [
         "`status_version` INT NOT NULL DEFAULT 0 COMMENT '【基线v2】乐观锁版本号；更新须带 status 与 version 条件'",
-        "`confirm_time` DATETIME NULL COMMENT '【补充】成绩确认时间'",
+        "`confirm_time` DATETIME NULL COMMENT '【补充】成绩确认时间（双方学院均确认时写入）'",
+        "`home_confirm_status` TINYINT NOT NULL DEFAULT 0 COMMENT '【补充】主队所属学院确认 0未确认 1已确认'",
+        "`home_confirm_time` DATETIME NULL COMMENT '【补充】主队学院确认时间'",
+        "`home_confirm_by` BIGINT NULL COMMENT '【补充】主队学院确认人账号id'",
+        "`away_confirm_status` TINYINT NOT NULL DEFAULT 0 COMMENT '【补充】客队所属学院确认 0未确认 1已确认'",
+        "`away_confirm_time` DATETIME NULL COMMENT '【补充】客队学院确认时间'",
+        "`away_confirm_by` BIGINT NULL COMMENT '【补充】客队学院确认人账号id'",
         "`archive_time` DATETIME NULL COMMENT '【基线v2】归档冻结时间'",
     ],
     22: [

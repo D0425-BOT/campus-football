@@ -27,6 +27,13 @@ public class ScoreController {
                 numInt(body.get("home")), numInt(body.get("away")), str(body.get("reason"))));
     }
 
+    /** 学院端核对确认：主队学院、客队学院各自确认一次，双方都确认才流转到「已确认」 */
+    @PostMapping("/confirm")
+    public Result<?> confirm(@RequestBody Map<String, Object> body) {
+        Perm.require("score.confirm");
+        return Result.ok(service.confirm(num(body.get("score_id"))));
+    }
+
     @PostMapping("/transition")
     public Result<?> transition(@RequestBody Map<String, Object> body) {
         String next = str(body.get("next"));

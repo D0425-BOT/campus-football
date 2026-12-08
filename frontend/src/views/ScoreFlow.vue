@@ -27,11 +27,18 @@
           <el-button size="small" text type="primary" :disabled="!canRecord(row)" @click="record(row)">录入</el-button>
         </template>
       </el-table-column>
-      <el-table-column v-if="can('score.confirm') || can('score.transition') || can('score.rollback')" label="确认 / 流转" width="290" fixed="right">
+      <el-table-column v-if="can('score.confirm') || can('score.transition') || can('score.rollback')" label="确认 / 流转" width="320" fixed="right">
         <template #default="{row}">
           <template v-if="can('score.confirm')">
-            <el-button v-if="row.score_status === '待确认'" size="small" type="success" plain @click="confirmScore(row)">学院确认</el-button>
-            <span v-else class="muted" style="font-size:11px">{{ row.score_status === '已确认' ? '已确认，待学校发布公示' : (row.score_status ? '当前：' + row.score_status : '待裁判录入') }}</span>
+            <template v-if="row.score_status === '待确认'">
+              <el-button v-if="myConfirmPending(row)" size="small" type="success" plain @click="confirmScore(row)">确认本院成绩</el-button>
+              <span v-else class="muted" style="font-size:11px">{{ confirmHint(row) }}</span>
+              <div class="muted" style="font-size:11px">
+                {{ row.home_college_name || '主队学院' }}：{{ row.home_confirm_status == 1 ? '已确认' : '待确认' }}
+                / {{ row.away_college_name || '客队学院' }}：{{ row.away_confirm_status == 1 ? '已确认' : '待确认' }}
+              </div>
+            </template>
+            <span v-else class="muted" style="font-size:11px">{{ row.score_status === '已确认' ? '双方已确认，待学校发布公示' : (row.score_status ? '当前：' + row.score_status : '待裁判录入') }}</span>
           </template>
           <template v-else>
             <el-button v-if="schoolNext(row)" size="small" text type="success" @click="transition(row, schoolNext(row))">提交到「{{ schoolNext(row) }}」</el-button>
@@ -171,11 +178,32 @@ async function record(row) {
   await request.post('/m06/record', { match_id: row.id, home: row._h, away: row._a, reason })
   ElMessage.success('赛况录入成功，成绩进入「待确认」'); load()
 }
+// 本院承担主队 / 客队 / 双方（同院对决）；总管理员没有分院归属，不能代确认
+function mySide(row) { return row.my_confirm_side || '' }
+function myDone(row) {
+  const s = mySide(row)
+  if (!s) return true
+  if (s === 'BOTH') return Number(row.home_confirm_status) === 1 && Number(row.away_confirm_status) === 1
+  if (s === 'HOME') return Number(row.home_confirm_status) === 1
+  if (s === 'AWAY') return Number(row.away_confirm_status) === 1
+  return true
+}
+function myConfirmPending(row) { return !!mySide(row) && !myDone(row) }
+function confirmHint(row) {
+  const s = mySide(row)
+  if (!s) return '非本院比赛，不能确认'
+  if (!myDone(row)) return '待本院确认'
+  const other = s === 'HOME' ? (row.away_college_name || '客队学院')
+    : (s === 'AWAY' ? (row.home_college_name || '主队学院') : '对方学院')
+  return '本院已确认，待' + other + '确认'
+}
 async function confirmScore(row) {
   const id = scoreIdOf(row)
   if (!id) return ElMessage.warning('该比赛还没有成绩记录，请等裁判先录入赛况')
-  await request.post('/m06/transition', { score_id: id, next: '已确认' })
-  ElMessage.success('学院已核对确认，成绩进入「已确认」，报送学校端审核')
+  const r = await request.post('/m06/confirm', { score_id: id })
+  ElMessage.success(r && r.score_status === '已确认'
+    ? '双方学院均已确认，成绩进入「已确认」'
+    : '本院已确认，等待对方学院确认')
   load()
 }
 async function transition(row, next) {

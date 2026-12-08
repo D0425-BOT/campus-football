@@ -24,7 +24,9 @@ public class ScoreService {
         this.biz = biz; this.flow = flow; this.crud = crud; this.rule = rule;
     }
 
-    public List<Map<String, Object>> matches(long eventId) { return flow.matchFlowDetail(eventId); }
+    public List<Map<String, Object>> matches(long eventId) {
+        return flow.matchFlowDetail(eventId, AuthContext.collegeScope());
+    }
     public List<Map<String, Object>> scores(long eventId) {
         // 数据范围：学院限本院、教练限本队、学生限本人所在队伍（需求 Must have）
         return biz.scoreDetail(eventId,
@@ -33,6 +35,61 @@ public class ScoreService {
                 com.campus.football.util.AuthContext.userScope());
     }
     public List<String> states() { return STATES; }
+
+    private static int intOf(Object o) { return o == null ? 0 : ((Number) o).intValue(); }
+    private long collegeOf(long teamId) {
+        if (teamId == 0) return 0L;
+        Map<String, Object> t = crud.get("d05_team", teamId);
+        return t == null || t.get("college_id") == null ? 0L : ((Number) t.get("college_id")).longValue();
+    }
+
+    /**
+     * 学院端核对确认：参赛双方学院各确认一次，双方都确认后成绩才流转到「已确认」。
+     * 总学院管理员（org_id=0）不能代替分院确认；同院两队的内战一次确认即代表双方。
+     */
+    @Transactional
+    public Map<String, Object> confirm(long scoreId) {
+        long myCollege = AuthContext.collegeScope();
+        if (myCollege == 0L)
+            throw new BizException("确认被拦下：总学院管理员不能代替分院确认，请用本院管理员账号操作");
+        Map<String, Object> sc = crud.get("d21_score", scoreId);
+        if (sc == null) throw new BizException("确认被拦下：成绩记录不存在");
+        if (!"待确认".equals(String.valueOf(sc.get("score_status"))))
+            throw new BizException("确认被拦下：只有「待确认」的成绩需要确认（当前 "
+                    + sc.get("score_status") + "）");
+        long matchId = sc.get("match_id") == null ? 0L : ((Number) sc.get("match_id")).longValue();
+        Map<String, Object> m = crud.get("d15_schedule", matchId);
+        if (m == null) throw new BizException("确认被拦下：找不到对应比赛");
+        long homeTeam = m.get("home_team_id") == null ? 0L : ((Number) m.get("home_team_id")).longValue();
+        long awayTeam = m.get("away_team_id") == null ? 0L : ((Number) m.get("away_team_id")).longValue();
+        long hc = collegeOf(homeTeam), ac = collegeOf(awayTeam);
+        boolean homeSide = hc == myCollege, awaySide = ac == myCollege;
+        if (!homeSide && !awaySide)
+            throw new BizException("确认被拦下：比赛 #" + matchId + " 不属于你的学院，只有参赛双方学院可以确认成绩");
+        if ((!homeSide || intOf(sc.get("home_confirm_status")) == 1)
+                && (!awaySide || intOf(sc.get("away_confirm_status")) == 1))
+            throw new BizException("本院已完成确认，正在等待对方学院确认");
+        String side = homeSide && awaySide ? "BOTH" : (homeSide ? "HOME" : "AWAY");
+        Long uid = AuthContext.userId();
+        flow.stampCollegeConfirm(scoreId, side, uid == null ? 0L : uid);
+        Map<String, Object> after = crud.get("d21_score", scoreId);
+        if (intOf(after.get("home_confirm_status")) == 1 && intOf(after.get("away_confirm_status")) == 1)
+            return advanceConfirmed(scoreId);
+        return crud.get("d21_score", scoreId);
+    }
+
+    /** 双方确认完成后推进到「已确认」；不走 transition 的委托，避免递归 */
+    private Map<String, Object> advanceConfirmed(long scoreId) {
+        Map<String, Object> sc = crud.get("d21_score", scoreId);
+        String cur = String.valueOf(sc.get("score_status"));
+        if (!"待确认".equals(cur))
+            throw new BizException("流转被拦下：当前成绩状态为「" + cur + "」，不能确认");
+        long version = sc.get("status_version") == null ? 0 : ((Number) sc.get("status_version")).longValue();
+        int n = biz.scoreTransition(scoreId, cur, "已确认", version);
+        if (n == 0) throw new BizException("流转失败：数据已被他人修改（乐观锁冲突），请刷新后重试");
+        flow.stampConfirm(scoreId);
+        return crud.get("d21_score", scoreId);
+    }
 
     /** 裁判只能为本人被指派的比赛录分；d16 存裁判档案编号，需先把账号换算成档案编号 */
     private void assertMyMatch(long matchId) {
@@ -84,7 +141,10 @@ public class ScoreService {
                 throw new BizException("比分修改被拦下：本场比分已修改 2 次，如需更正请走学校端成绩回退流程");
             int oldHome = sc.get("home_score") == null ? 0 : ((Number) sc.get("home_score")).intValue();
             int oldAway = sc.get("away_score") == null ? 0 : ((Number) sc.get("away_score")).intValue();
-            flow.updateScoreValue(((Number) sc.get("id")).longValue(), home, away);
+            long sid = ((Number) sc.get("id")).longValue();
+            flow.updateScoreValue(sid, home, away);
+            // 比分改了，之前任何学院的确认都作废，双方需重新核对确认
+            flow.resetCollegeConfirm(sid);
             Map<String, Object> msg = new LinkedHashMap<>();
             msg.put("msg_no", NoGen.of("SC"));
             msg.put("sender_id", AuthContext.userId());
@@ -119,6 +179,8 @@ public class ScoreService {
     /** 六态逐级流转：只允许前进一级，跳级直接拦下；带 status_version 乐观锁 */
     @Transactional
     public Map<String, Object> transition(long scoreId, String next) {
+        // 待确认 → 已确认 必须走双方学院分别确认，不允许直接调用流转接口绕过
+        if ("已确认".equals(next)) return confirm(scoreId);
         Map<String, Object> sc = crud.get("d21_score", scoreId);
         String cur = String.valueOf(sc.get("score_status"));
         int ci = STATES.indexOf(cur), ni = STATES.indexOf(next);
@@ -206,6 +268,8 @@ public class ScoreService {
         // 回退走同一条带乐观锁的更新语句，保证并发安全
         int n = biz.scoreTransition(scoreId, cur, prev, version);
         if (n == 0) throw new BizException("回退失败：数据已被他人修改（乐观锁冲突），请刷新后重试");
+        // 已确认退回待确认后，双方确认标记清零，需重新各自确认
+        if ("已确认".equals(cur)) flow.resetCollegeConfirm(scoreId);
 
         // 用消息表留痕并通知相关端：d37_message 是现有 40 表中的可用载体，不新增表
         Map<String, Object> msg = new LinkedHashMap<>();

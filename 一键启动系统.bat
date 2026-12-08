@@ -36,12 +36,28 @@ echo       campus_football 库连接正常
 
 echo [3/7] 检查并升级数据库结构（幂等，可重复执行）...
 if exist "%CD%\db\migrations\V2__account_logout_discipline_transfer.sql" (
-  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V2__account_logout_discipline_transfer.sql" >nul 2>&1
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V2__account_logout_discipline_transfer.sql" >"%TEMP%\cf_v2_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 数据库结构升级失败，详情见 %TEMP%\cf_v2_migrate.log
+    goto ERR_DB
+  )
   echo       数据库结构已检查（账号注销 / 违纪转交字段）
 )
 if exist "%CD%\db\migrations\V3__accounts_matrix_reset.sql" (
-  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V3__accounts_matrix_reset.sql" >nul 2>&1
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V3__accounts_matrix_reset.sql" >"%TEMP%\cf_v3_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 账号矩阵校准失败，详情见 %TEMP%\cf_v3_migrate.log
+    goto ERR_DB
+  )
   echo       账号矩阵已检查（1 学校 / 11 学院 / 15 裁判 / 20 教练 / 200 学生）
+)
+if exist "%CD%\db\migrations\V4__dual_college_score_confirm.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V4__dual_college_score_confirm.sql" >"%TEMP%\cf_v4_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 成绩双学院确认字段升级失败，详情见 %TEMP%\cf_v4_migrate.log
+    goto ERR_DB
+  )
+  echo       成绩确认结构已检查（主队学院 + 客队学院分别确认）
 )
 
 echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...

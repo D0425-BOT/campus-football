@@ -110,12 +110,19 @@ public interface FlowMapper {
 
     // ---------- 赛况与成绩 ----------
     @Select("SELECT m.*, sc.score_status, sc.status_version, sc.home_score AS score_home, sc.away_score AS score_away, "
-            + "ht.team_name AS home_name, at.team_name AS away_name "
+            + "sc.home_confirm_status, sc.home_confirm_time, sc.away_confirm_status, sc.away_confirm_time, "
+            + "ht.team_name AS home_name, at.team_name AS away_name, "
+            + "hc.college_name AS home_college_name, ac.college_name AS away_college_name, "
+            + "CASE WHEN ht.college_id = #{collegeId} AND at.college_id = #{collegeId} THEN 'BOTH' "
+            + "     WHEN ht.college_id = #{collegeId} THEN 'HOME' "
+            + "     WHEN at.college_id = #{collegeId} THEN 'AWAY' ELSE '' END AS my_confirm_side "
             + "FROM d15_schedule m LEFT JOIN d21_score sc ON sc.match_id = m.id "
             + "LEFT JOIN d05_team ht ON ht.id = m.home_team_id "
             + "LEFT JOIN d05_team at ON at.id = m.away_team_id "
+            + "LEFT JOIN d04_college hc ON hc.id = ht.college_id "
+            + "LEFT JOIN d04_college ac ON ac.id = at.college_id "
             + "WHERE (#{eventId} = 0 OR m.event_id = #{eventId}) ORDER BY m.match_time, m.id")
-    List<Map<String, Object>> matchFlowDetail(@Param("eventId") long eventId);
+    List<Map<String, Object>> matchFlowDetail(@Param("eventId") long eventId, @Param("collegeId") long collegeId);
 
     @Select("SELECT s.* FROM d21_score s WHERE s.match_id = #{matchId} LIMIT 1")
     Map<String, Object> scoreByMatch(@Param("matchId") long matchId);
@@ -131,6 +138,23 @@ public interface FlowMapper {
 
     @Update("UPDATE d21_score SET confirm_time = NOW(), update_time = NOW() WHERE id = #{id}")
     int stampConfirm(@Param("id") long id);
+
+    /** 学院确认：side = HOME / AWAY / BOTH（同院对决一次确认即代表双方） */
+    @Update("UPDATE d21_score SET "
+            + "home_confirm_status = IF(#{side}='HOME' OR #{side}='BOTH', 1, home_confirm_status), "
+            + "home_confirm_time = IF(#{side}='HOME' OR #{side}='BOTH', NOW(), home_confirm_time), "
+            + "home_confirm_by = IF(#{side}='HOME' OR #{side}='BOTH', #{userId}, home_confirm_by), "
+            + "away_confirm_status = IF(#{side}='AWAY' OR #{side}='BOTH', 1, away_confirm_status), "
+            + "away_confirm_time = IF(#{side}='AWAY' OR #{side}='BOTH', NOW(), away_confirm_time), "
+            + "away_confirm_by = IF(#{side}='AWAY' OR #{side}='BOTH', #{userId}, away_confirm_by), "
+            + "update_time = NOW() WHERE id = #{id}")
+    int stampCollegeConfirm(@Param("id") long id, @Param("side") String side, @Param("userId") long userId);
+
+    /** 比分被裁判修改、或成绩回退时，双方确认标记全部清零，需重新确认 */
+    @Update("UPDATE d21_score SET home_confirm_status = 0, home_confirm_time = NULL, home_confirm_by = NULL, "
+            + "away_confirm_status = 0, away_confirm_time = NULL, away_confirm_by = NULL, "
+            + "update_time = NOW() WHERE id = #{id}")
+    int resetCollegeConfirm(@Param("id") long id);
 
     /** 公示发布时回写成绩表的公示时间（publish_time 语义为公示发布时间，不是确认时间） */
     @Update("UPDATE d21_score SET publish_time = #{publishTime}, update_time = NOW() WHERE id = #{id}")

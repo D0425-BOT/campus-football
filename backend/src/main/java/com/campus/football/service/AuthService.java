@@ -129,7 +129,9 @@ public class AuthService {
         Map<String, Object> u = authMapper.findByAccountAndPhone(accountNo, phone);
         if (u == null)
             throw new BizException("重置被拦下：学号/工号与手机号不匹配，无法验证身份");
-        authMapper.updatePassword(((Number) u.get("id")).longValue(), PasswordUtil.encode(newPassword));
+        long uid = ((Number) u.get("id")).longValue();
+        authMapper.updatePassword(uid, PasswordUtil.encode(newPassword));
+        tokenManager.revokeUser(uid);   // 改密码后旧令牌全部失效，防止改密后他人继续用旧会话
         FAIL_COUNT.remove(accountNo);
         LOCK_UNTIL.remove(accountNo);
     }
@@ -189,6 +191,7 @@ public class AuthService {
         authMapper.deleteUserRoles(userId);
         authMapper.insertRole(userId, roleId, roleCode, scopeType, finalScope);
         authMapper.updateDefaultRole(userId, roleId);
+        tokenManager.revokeUser(userId);   // 角色/归属变更后旧令牌立即失效，须重新登录拿新权限
         // 学院负责人的数据范围取自账号表 org_id（collegeScope() 读的是它），必须同步写入，
         // 否则该账号登录后 collegeScope() 返回 0 → 看到全部学院的数据（水平越权）。
         if ("COLLEGE".equals(roleCode)) authMapper.updateOrgId(userId, finalScope);
@@ -309,6 +312,7 @@ public class AuthService {
         String why = (reason == null || reason.isBlank()) ? "管理员注销" : reason.trim();
         if (why.length() < 2) throw new BizException("注销原因请写得具体些（至少 2 个字）");
         authMapper.logoutAccount(id, why);
+        tokenManager.revokeUser(id);   // 注销后该账号的所有令牌立即失效
         return Map.of("account_no", accountNo.trim(), "user_name",
                 String.valueOf(acc.getOrDefault("user_name", "")), "logout_reason", why);
     }

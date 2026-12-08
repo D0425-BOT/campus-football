@@ -166,6 +166,15 @@ public interface FlowMapper {
     @Select("SELECT * FROM d22_publicity WHERE season_id = #{seasonId} ORDER BY id DESC LIMIT 1")
     Map<String, Object> latestPublicity(@Param("seasonId") long seasonId);
 
+    /**
+     * 按成绩自己的公示发布时间精确取公示记录。
+     * 发布公示时 d21_score.publish_time 与 d22_publicity.publish_time 写入同一时刻，据此关联，
+     * 避免「按 season_id 取最新一条」在同一赛季多赛事分别公示时拿错公示期（归档/撤销误判）。
+     */
+    @Select("SELECT * FROM d22_publicity WHERE season_id = #{seasonId} AND publish_time = #{publishTime} "
+            + "ORDER BY id DESC LIMIT 1")
+    Map<String, Object> publicityOfScore(@Param("seasonId") long seasonId, @Param("publishTime") String publishTime);
+
     // ---------- 判罚与停赛 ----------
     /** 判罚列表：学生只看本人（playerId），教练只看本队比赛（teamId），学校端看全部 */
     @Select("SELECT f.*, a.user_name AS player_name, t.team_name, s.match_no, e.event_name "
@@ -195,7 +204,7 @@ public interface FlowMapper {
             + "p.publicity_end_time, p.appeal_deadline_time "
             + "FROM d15_schedule m LEFT JOIN d17_match_record r ON r.match_id = m.id "
             + "LEFT JOIN d21_score s ON s.match_id = m.id "
-            + "LEFT JOIN d22_publicity p ON p.season_id = s.season_id AND p.publish_time >= s.confirm_time "
+            + "LEFT JOIN d22_publicity p ON p.season_id = s.season_id AND p.publish_time = s.publish_time "
             + "WHERE m.id = #{matchId} ORDER BY p.id DESC LIMIT 1")
     Map<String, Object> appealBase(@Param("matchId") long matchId);
 

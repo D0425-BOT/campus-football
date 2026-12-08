@@ -104,7 +104,8 @@ export const CODE = {
   // 赛程与比赛
   'd15_schedule.match_status': { 1: '待开赛', 2: '进行中', 3: '待确认', 4: '已确认', 5: '已公示', 6: '已归档' },
   'd15_schedule.publish_status': { 1: '已发布', 0: '未发布' },
-  'd16_referee_assign.assign_status': { 1: '已指派', 2: '已接收', 3: '已变更' },
+  // 与后端 ScheduleService.statusText / 裁判端 RefTask 对齐：0 待确认、1 已确认、2 申请变更
+  'd16_referee_assign.assign_status': { 0: '待确认', 1: '已确认', 2: '申请变更' },
   'd16_referee_assign.role_type': { 1: '主裁', 2: '助理裁判', 3: '第四官员' },
   'd17_match_record.record_status': { 1: '草稿', 2: '已报送', 3: '已签认' },
   'd18_match_event.event_type': { 1: '进球', 2: '点球', 3: '乌龙球', 4: '助攻', 5: '换人', 6: '补时', 7: '异常' },

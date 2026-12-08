@@ -97,7 +97,8 @@ export function canWriteTable(table) {
 }
 
 /** 仅学校端可读的敏感表，与后端 Perm.SCHOOL_ONLY_READ 一致 */
-const SCHOOL_ONLY_READ = ['d01_account','d02_user_role','d03_permission','d09_rule','d40_statistics','d24_appeal','d25_verdict']
+/** d37_message / d38_todo 含 receiver_id，各端走消息中心与待办首页按接收人隔离查看，通用表格只给学校端 */
+const SCHOOL_ONLY_READ = ['d01_account','d02_user_role','d03_permission','d09_rule','d40_statistics','d24_appeal','d25_verdict','d37_message','d38_todo']
 export function canReadTable(table) {
   return !(SCHOOL_ONLY_READ.includes(table)) || role() === 'SCHOOL'
 }

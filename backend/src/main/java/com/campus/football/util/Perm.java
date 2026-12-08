@@ -82,14 +82,21 @@ public final class Perm {
         put("disc.check",          "违纪案件跨院核查",   "COLLEGE");
     }
 
-    /** 仅学校端可读的敏感表（含账号哈希、角色授权、规则阈值、全局统计、申诉裁定） */
+    /**
+     * 仅学校端可读的敏感表：
+     * - 账号哈希、角色授权、规则阈值、全局统计、申诉裁定：防止拖库拿到密码哈希与手机号；
+     * - 消息 / 待办（d37_message、d38_todo）：带 receiver_id，属于个人数据。各端通过专用接口
+     *   /api/messages 与 /api/query/todos 按接收人隔离查看，通用表格不得开放全表，否则学生
+     *   可读到发给所有人的待办与消息（实测可越过消息中心的本人隔离）。
+     */
     private static final Set<String> SCHOOL_ONLY_READ = Set.of(
             "d01_account", "d02_user_role", "d03_permission", "d09_rule", "d40_statistics",
-            "d24_appeal", "d25_verdict");
+            "d24_appeal", "d25_verdict", "d37_message", "d38_todo");
 
     /**
      * 通用读接口鉴权：敏感表只允许学校端读取。
-     * 学生/学院/裁判/教练读这些表一律拦截，避免拖库拿到密码哈希与手机号。
+     * 学生/学院/裁判/教练读这些表一律拦截，避免拖库拿到密码哈希与手机号，
+     * 或越过消息中心 / 待办首页的按接收人隔离。
      */
     public static void requireRead(String table) {
         if (SCHOOL_ONLY_READ.contains(table) && !"SCHOOL".equals(AuthContext.roleCode()))

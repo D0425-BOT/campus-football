@@ -20,6 +20,15 @@ public interface AuthMapper {
             + "FROM d01_account WHERE id = #{id}")
     Map<String, Object> profile(@Param("id") long id);
 
+    /**
+     * 会话身份核对（图 1-1 / 1-7）：每条请求拿它校验令牌快照是否已过期。
+     * 账号被注销 / 冻结，或角色被改派后，即使业务接口没主动撤销令牌，这里也会立即拦下。
+     */
+    @Select("SELECT a.id, a.account_status, r.role_code, r.scope_id, r.scope_type, a.org_id "
+            + "FROM d01_account a LEFT JOIN d02_user_role r ON r.user_id = a.id "
+            + "WHERE a.id = #{id} LIMIT 1")
+    Map<String, Object> sessionOf(@Param("id") long id);
+
     @Update("UPDATE d01_account SET last_login_time = NOW() WHERE id = #{id}")
     int touchLogin(@Param("id") long id);
 

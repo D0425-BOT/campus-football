@@ -23,6 +23,15 @@ public class GlobalExceptionHandler {
         return Result.fail(400, msg);
     }
 
+    /**
+     * 白名单校验失败（不存在的表 / 非法字段）：属客户端请求错误，返回 400 友好提示，
+     * 不再落到下面的兜底 500「系统繁忙」。TableMeta.get / assertColumn 抛的就是这类异常。
+     */
+    @ExceptionHandler(IllegalArgumentException.class)
+    public Result<Void> illegalArgument(IllegalArgumentException e) {
+        return Result.fail(400, e.getMessage() == null ? "请求参数不合法" : e.getMessage());
+    }
+
     @ExceptionHandler(Exception.class)
     public Result<Void> other(Exception e) {
         log.error("系统异常", e);

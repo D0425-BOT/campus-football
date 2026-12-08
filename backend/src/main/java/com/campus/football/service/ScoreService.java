@@ -195,8 +195,7 @@ public class ScoreService {
 
         if ("已确认".equals(next)) flow.stampConfirm(scoreId);
         if ("已归档".equals(next)) {
-            long seasonId = sc.get("season_id") == null ? 1L : ((Number) sc.get("season_id")).longValue();
-            Map<String, Object> p = flow.latestPublicity(seasonId);
+            Map<String, Object> p = publicityOf(sc);
             if (p != null) {
                 LocalDateTime end = com.campus.football.util.TimeUtil.toLocalDateTime(p.get("publicity_end_time"));
                 if (end != null && LocalDateTime.now().isBefore(end))
@@ -207,6 +206,19 @@ public class ScoreService {
             flow.stampArchive(scoreId);
         }
         return crud.get("d21_score", scoreId);
+    }
+
+    /**
+     * 取该成绩对应的公示记录：优先用 d21_score.publish_time 精确匹配（发布时与公示表同一时刻写入），
+     * 避免同一赛季多赛事分别公示时「按 season_id 取最新一条」拿错公示期。
+     * 历史数据 publish_time 缺失或匹配不到时回退到赛季最新公示，保证旧流程不受影响。
+     */
+    private Map<String, Object> publicityOf(Map<String, Object> sc) {
+        long seasonId = sc.get("season_id") == null ? 1L : ((Number) sc.get("season_id")).longValue();
+        String publishTime = com.campus.football.util.TimeUtil.toDbString(
+                com.campus.football.util.TimeUtil.toLocalDateTime(sc.get("publish_time")));
+        Map<String, Object> p = publishTime == null ? null : flow.publicityOfScore(seasonId, publishTime);
+        return p != null ? p : flow.latestPublicity(seasonId);
     }
 
     /** 发布公示：写 d22_publicity，公示期 48h，申诉截止 = 公示结束后 48h */
@@ -250,8 +262,7 @@ public class ScoreService {
         if ("已确认".equals(cur)) {
             prev = "待确认";
         } else if ("已公示".equals(cur)) {
-            long seasonId = sc.get("season_id") == null ? 1L : ((Number) sc.get("season_id")).longValue();
-            Map<String, Object> p = flow.latestPublicity(seasonId);
+            Map<String, Object> p = publicityOf(sc);
             if (p != null) {
                 LocalDateTime end = com.campus.football.util.TimeUtil.toLocalDateTime(p.get("publicity_end_time"));
                 if (end != null && LocalDateTime.now().isAfter(end))

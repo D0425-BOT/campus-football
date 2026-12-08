@@ -240,6 +240,24 @@ public interface BizMapper {
             + "ORDER BY id DESC LIMIT 1")
     Map<String, Object> currentSeason();
 
+    /** 某场比赛的在途申诉数（待受理 0 / 已受理 1 都算未裁定）；归档前必须为 0 */
+    @Select("SELECT COUNT(*) FROM d24_appeal WHERE match_id = #{matchId} AND appeal_status < 2")
+    int pendingAppealsOfMatch(@Param("matchId") long matchId);
+
+    /** 赛季未归档成绩数：状态不为「已归档」且已录分的成绩 */
+    @Select("SELECT COUNT(*) FROM d21_score WHERE season_id = #{seasonId} "
+            + "AND score_status <> '已归档' AND home_score IS NOT NULL AND away_score IS NOT NULL")
+    int unarchivedScoresOfSeason(@Param("seasonId") long seasonId);
+
+    /** 赛季在途申诉数：该赛季比赛下未裁定的申诉 */
+    @Select("SELECT COUNT(*) FROM d24_appeal a JOIN d15_schedule s ON s.id = a.match_id "
+            + "WHERE s.season_id = #{seasonId} AND a.appeal_status < 2")
+    int pendingAppealsOfSeason(@Param("seasonId") long seasonId);
+
+    /** 赛季未结违纪数：处理状态 < 5（5=已结案） */
+    @Select("SELECT COUNT(*) FROM d26_discipline_report WHERE handle_status < 5 OR handle_status IS NULL")
+    int openDisciplineCount();
+
     /** 待办按接收人隔离：P15 / P18 / P22 / P28 各端只看自己的待办；userId=0 表示全局（仅学校端） */
     @Select("SELECT t.* FROM d38_todo t WHERE t.todo_status = 0 "
             + "AND (#{userId} = 0 OR t.receiver_id = #{userId} OR t.receiver_id IS NULL) "

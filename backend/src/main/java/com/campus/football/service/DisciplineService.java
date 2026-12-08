@@ -172,6 +172,45 @@ public class DisciplineService {
         return crud.create("d24_appeal", d);
     }
 
+    /**
+     * 学校受理申诉：待受理(0) → 已受理(1)。现实里受理是裁定前的独立动作，
+     * 受理时才在公示上记一件申诉并暂停公示，裁定阶段不再重复计数。
+     */
+    @Transactional
+    public Map<String, Object> acceptAppeal(long appealId, boolean accept) {
+        Perm.require("disc.verdict");
+        Map<String, Object> a = crud.get("d24_appeal", appealId);
+        if (a == null) throw new BizException("受理失败：申诉不存在");
+        int st = ((Number) a.getOrDefault("appeal_status", 0)).intValue();
+        if (st != 0) throw new BizException("受理被拦下：该申诉已受理或已裁定，不能重复处理");
+        long matchId = ((Number) a.get("match_id")).longValue();
+        Map<String, Object> base = flow.appealBase(matchId);
+        if (accept) {
+            if (flow.acceptAppeal(appealId) == 0)
+                throw new BizException("受理失败：数据已被他人处理，请刷新后重试");
+            if (base != null && base.get("publish_time") != null && base.get("season_id") != null) {
+                flow.bumpPublicityAppeal(((Number) base.get("season_id")).longValue(),
+                        String.valueOf(base.get("publish_time")));
+            }
+            flow.finishTodo(4, appealId);
+        } else {
+            if (flow.rejectAppeal(appealId) == 0)
+                throw new BizException("处理失败：数据已被他人处理，请刷新后重试");
+            flow.finishTodo(4, appealId);
+        }
+        Map<String, Object> msg = new LinkedHashMap<>();
+        msg.put("msg_no", NoGen.of("AA"));
+        msg.put("receiver_id", a.get("applicant_id"));
+        msg.put("msg_type", 5);
+        msg.put("title", (accept ? "申诉已受理：" : "申诉不予受理：") + str(a.get("appeal_no")));
+        msg.put("content", "你提交的申诉「" + str(a.get("appeal_no")) + "」"
+                + (accept ? "学校已受理，将组织复核并作出裁定" : "经审查不予受理，如有异议请联系学校"));
+        msg.put("read_status", 0);
+        msg.put("send_time", java.time.LocalDateTime.now().withNano(0).toString().replace("T", " "));
+        crud.create("d37_message", msg);
+        return crud.get("d24_appeal", appealId);
+    }
+
     /** 学校裁定：维持 / 改判 / 撤销；改判回写成绩与停赛 */
     @Transactional
     public Map<String, Object> verdict(long appealId, String verdictType, String text, boolean changed) {
@@ -194,20 +233,29 @@ public class DisciplineService {
 
         if (changed) {
             long matchId = ((Number) a.get("match_id")).longValue();
-            // 改判回退走 ScoreService.rollback：自动逐级流转 + 乐观锁 + 消息留痕，
-            // 不再用 flow.rollbackScore 跳级绕过六态校验
             Map<String, Object> sc = flow.scoreByMatch(matchId);
-            if (sc != null) {
-                try {
-                    scoreService.rollback(((Number) sc.get("id")).longValue(),
-                            "申诉改判：" + (text == null ? "" : text));
-                } catch (BizException ignore) {
-                    // 成绩状态不满足回退条件（如已归档冻结）时，裁定仍成立，仅不回退成绩
-                }
-            }
+            // 裁定与成绩更正解耦：只有「已确认 / 已公示」能自动回退；已归档等冻结状态
+            // 裁定照常成立，只是不自动改分，另发消息告知学校端人工更正。
+            boolean rolledBack = false;
+            if (sc != null)
+                rolledBack = scoreService.autoRollbackForVerdict(((Number) sc.get("id")).longValue(),
+                        "申诉改判：" + (text == null ? "" : text));
             Map<String, Object> patch = new LinkedHashMap<>();
-            patch.put("score_rollback_flag", 1);
+            patch.put("score_rollback_flag", rolledBack ? 1 : 0);
             crud.update("d25_verdict", ((Number) saved.get("id")).longValue(), patch);
+            if (!rolledBack) {
+                Map<String, Object> msg = new LinkedHashMap<>();
+                msg.put("msg_no", NoGen.of("VJ"));
+                msg.put("receiver_id", null);
+                msg.put("msg_type", 1);
+                msg.put("title", "改判裁定已生效，成绩需人工更正：比赛#" + matchId);
+                msg.put("content", "申诉 #" + appealId + " 改判成立，但成绩处于「"
+                        + (sc == null ? "无成绩" : sc.get("score_status"))
+                        + "」，系统未自动改分。请学校端核对裁定后手动调整成绩。裁定：" + (text == null ? "" : text));
+                msg.put("read_status", 0);
+                msg.put("send_time", java.time.LocalDateTime.now().withNano(0).toString().replace("T", " "));
+                crud.create("d37_message", msg);
+            }
         }
         if ("撤销".equals(verdictType)) {
             // 按比赛编号精确豁免该场产生的未执行停赛。source_card 存的是 RED-/YELLOW- 前缀，
@@ -287,6 +335,39 @@ public class DisciplineService {
     /** 违纪案件列表（含转交信息），学校看全部、学院看本院上报或转给本院核查的 */
     public List<Map<String, Object>> disciplineReports() {
         return biz.disciplineReportDetail(AuthContext.collegeScope());
+    }
+
+    /**
+     * 学校结案：核查完成(4)后必须给出处理决定（警告/停赛/扣分/取消资格等）才能结案(5)，
+     * 案件走到终态；不新增表，决定/时间/经办人落在 d26 补充列。
+     */
+    @Transactional
+    public Map<String, Object> closeCase(long reportId, String result) {
+        Perm.require("disc.transfer");
+        Map<String, Object> r = crud.get("d26_discipline_report", reportId);
+        if (r == null) throw new BizException("结案失败：违纪案件不存在");
+        int handle = r.get("handle_status") == null ? 0 : ((Number) r.get("handle_status")).intValue();
+        if (handle == 5) throw new BizException("该案件已结案，不能重复结案");
+        if (handle != 4)
+            throw new BizException("结案被拦下：案件尚未完成学院核查（当前状态 " + handle
+                    + "），须先完成核查再结案");
+        String decision = result == null ? "" : result.trim();
+        if (decision.length() < 4)
+            throw new BizException("结案被拦下：必须填写处理决定（不少于 4 个字），如警告 / 停赛 1 场 / 扣分");
+        long by = AuthContext.userId() == null ? 1L : AuthContext.userId();
+        if (flow.closeCase(reportId, decision, by) == 0)
+            throw new BizException("结案失败：数据已被他人处理，请刷新后重试");
+
+        Map<String, Object> msg = new LinkedHashMap<>();
+        msg.put("msg_no", NoGen.of("DC"));
+        msg.put("receiver_id", r.get("reporter_id"));
+        msg.put("msg_type", 5);
+        msg.put("title", "违纪案件已结案：#" + reportId);
+        msg.put("content", "违纪案件「" + str(r.get("report_no")) + "」已由学校结案，处理决定：" + decision);
+        msg.put("read_status", 0);
+        msg.put("send_time", java.time.LocalDateTime.now().withNano(0).toString().replace("T", " "));
+        crud.create("d37_message", msg);
+        return crud.get("d26_discipline_report", reportId);
     }
 
     /**

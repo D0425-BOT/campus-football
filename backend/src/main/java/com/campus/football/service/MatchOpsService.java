@@ -379,9 +379,14 @@ public class MatchOpsService {
                 int ev = ops.clearEventsOfMatch(matchId);
                 int rec = ops.clearRecordOfMatch(matchId);
                 int sh = ops.clearSheetOfMatch(matchId);
+                // 重赛 = 全新一场：原场次的判罚和由此产生的未执行停赛一并作废，
+                // 否则比赛作废了停赛却还挂着，下一场仍会拦人（业务闭环断点）。
+                int fo = ops.clearFoulsOfMatch(matchId);
+                int su = ops.waiveSuspensionsOfMatch(matchId);
                 nextStatus = 1;
                 detail = "重赛：清空已录比分与 " + ev + " 条事件、" + rec + " 份比赛记录、" + sh
-                        + " 份记录单，比赛回到待开赛";
+                        + " 份记录单、" + fo + " 条判罚，豁免 " + su
+                        + " 条未执行停赛，比赛回到待开赛";
                 break;
             }
             case "判负": {

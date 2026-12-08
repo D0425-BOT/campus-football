@@ -387,15 +387,27 @@ public class RegistrationService {
         return crud.create("d12_registration", d);
     }
 
-    /** 学校审批名单：通过后锁定，人数再次校验（防名单被改动后绕过） */
+    /**
+     * 学校审批名单。现实口径：报名截止才是硬闸，审批通过只是流程节点。
+     * 截止前学校可随时撤回审批（即使已锁定）退回学院改名单；截止后名单冻结，通过/退回都不许再动。
+     */
     @Transactional
     public void approveRegistration(long id, int status) {
         Map<String, Object> r = crud.get("d12_registration", id);
-        if (((Number) r.getOrDefault("locked", 0)).intValue() == 1)
-            throw new BizException("名单已锁定，不能再修改审批结果");
+        if (r == null) throw new BizException("审批失败：报送记录不存在");
+        long teamId = lng(r.get("team_id"), 0);
+        long eventId = lng(r.get("event_id"), 0);
+        int curApprove = intOf(r.get("approve_status"), 0);
+        // 报名截止后名单冻结：既不新通过，也不撤回退回
+        LocalDateTime deadline = TimeUtil.toLocalDateTime(biz.eventRegDeadline(eventId));
+        if (deadline != null && LocalDateTime.now().isAfter(deadline))
+            throw new BizException("审批被拦下：该赛事报名已于 "
+                    + TimeUtil.toDbString(deadline)
+                    + " 截止，名单已冻结；确需调整请联系学校特殊处理");
+
         if (status == 1) {
-            long teamId = ((Number) r.get("team_id")).longValue();
-            long eventId = ((Number) r.get("event_id")).longValue();
+            if (curApprove == 1)
+                throw new BizException("名单已审批通过，无需重复通过");
             int count = biz.rosterCount(teamId, eventId);
             if (count < rule.rosterMin() || count > rule.rosterMax())
                 throw new BizException("审批被拦下：名单人数 " + count + " 人，不满足 "
@@ -403,7 +415,10 @@ public class RegistrationService {
             flow.lockRoster(teamId, eventId);
             flow.registrationDecision(id, 1, 1);
         } else {
-            flow.unlockRoster(lng(r.get("team_id"), 0), lng(r.get("event_id"), 0));
+            if (curApprove == 2)
+                throw new BizException("名单已是退回状态，无需重复退回");
+            // 撤回审批即解锁明细，学院可加人 / 改名单 / 重新报送
+            flow.unlockRoster(teamId, eventId);
             flow.registrationDecision(id, 2, 0);
         }
         flow.finishTodo(3, id);

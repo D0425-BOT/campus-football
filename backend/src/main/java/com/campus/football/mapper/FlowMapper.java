@@ -228,11 +228,66 @@ public interface FlowMapper {
     @Update("UPDATE d24_appeal SET appeal_status = #{status}, accept_time = NOW(), update_time = NOW() WHERE id = #{id}")
     int appealStatus(@Param("id") long id, @Param("status") int status);
 
+    /** 申诉受理：仅待受理(0)可转已受理(1)，带状态条件防重复受理 */
+    @Update("UPDATE d24_appeal SET appeal_status = 1, accept_time = NOW(), update_time = NOW() "
+            + "WHERE id = #{id} AND appeal_status = 0")
+    int acceptAppeal(@Param("id") long id);
+
+    /** 不予受理：仅待受理(0)可转不受理(3)，须在裁定前处理 */
+    @Update("UPDATE d24_appeal SET appeal_status = 3, accept_time = NOW(), update_time = NOW() "
+            + "WHERE id = #{id} AND appeal_status = 0")
+    int rejectAppeal(@Param("id") long id);
+
+    /** 公示申诉计数 +1：按该成绩对应公示记录精确累加（season_id + publish_time） */
+    @Update("UPDATE d22_publicity SET appeal_count = appeal_count + 1, pause_flag = 1, update_time = NOW() "
+            + "WHERE season_id = #{seasonId} AND publish_time = #{publishTime}")
+    int bumpPublicityAppeal(@Param("seasonId") long seasonId, @Param("publishTime") String publishTime);
+
+    /** 违纪结案：仅核查完成(4)可结案，写处理决定/时间/经办人并置 handle_status=5 */
+    @Update("UPDATE d26_discipline_report SET handle_status = 5, handle_result = #{result}, "
+            + "close_time = NOW(), close_by = #{by}, update_time = NOW() "
+            + "WHERE id = #{id} AND handle_status = 4")
+    int closeCase(@Param("id") long id, @Param("result") String result, @Param("by") long by);
+
     @Select("SELECT v.*, a.appeal_no FROM d25_verdict v LEFT JOIN d24_appeal a ON a.id = v.appeal_id ORDER BY v.id DESC")
     List<Map<String, Object>> verdictDetail();
 
     @Update("UPDATE d20_suspension SET waived = 1, exec_status = 3, update_time = NOW() WHERE id = #{id}")
     int waiveSuspension(@Param("id") long id);
+
+    /**
+     * 停赛自动核销：本场是「触发场次之后、上次执行场次之后」球员所属队的第一场已完赛比赛。
+     * 用 exec_match_id 作为已执行游标，支持 suspend_rounds>1 的多场停赛逐场核销，
+     * 避免只按比赛时间判断时多场停赛被首场一次性吃掉。同场次以 id 作并列顺序保证只取一场。
+     */
+    @Select("SELECT s.id, s.player_id, s.suspend_rounds FROM d20_suspension s "
+            + "JOIN d15_schedule trig ON trig.id = s.match_id "
+            + "JOIN d15_schedule cur ON cur.id = #{matchId} "
+            + "JOIN d13_roster r ON r.user_id = s.player_id AND r.event_id = s.event_id AND r.list_status = 1 "
+            + "LEFT JOIN d15_schedule last ON last.id = s.exec_match_id "
+            + "WHERE s.event_id = cur.event_id AND s.exec_status <> 1 AND s.waived = 0 "
+            + "AND cur.match_time > trig.match_time "
+            + "AND (last.id IS NULL OR cur.match_time > last.match_time) "
+            + "AND (cur.home_team_id = r.team_id OR cur.away_team_id = r.team_id) "
+            + "AND NOT EXISTS (SELECT 1 FROM d15_schedule mid "
+            + "  WHERE mid.event_id = s.event_id AND mid.match_status >= 3 "
+            + "    AND mid.match_time > trig.match_time "
+            + "    AND (last.id IS NULL OR mid.match_time > last.match_time) "
+            + "    AND (mid.match_time < cur.match_time "
+            + "         OR (mid.match_time = cur.match_time AND mid.id < cur.id)) "
+            + "    AND (mid.home_team_id = r.team_id OR mid.away_team_id = r.team_id)) "
+            + "GROUP BY s.id")
+    List<Map<String, Object>> suspensionsToConsume(@Param("matchId") long matchId);
+
+    /** 停赛足额执行：置为已执行并记录本场（suspend_rounds=1） */
+    @Update("UPDATE d20_suspension SET exec_status = 1, exec_match_id = #{matchId}, update_time = NOW() "
+            + "WHERE id = #{id} AND exec_status <> 1 AND waived = 0")
+    int completeSuspension(@Param("id") long id, @Param("matchId") long matchId);
+
+    /** 停赛递减一场：保留执行中状态并推进游标（suspend_rounds>1） */
+    @Update("UPDATE d20_suspension SET suspend_rounds = suspend_rounds - 1, exec_match_id = #{matchId}, "
+            + "update_time = NOW() WHERE id = #{id} AND suspend_rounds > 1 AND exec_status <> 1 AND waived = 0")
+    int decrementSuspension(@Param("id") long id, @Param("matchId") long matchId);
 
     @Update("UPDATE d21_score SET score_status = '待确认', status_version = status_version + 1, "
             + "update_time = NOW() WHERE match_id = #{matchId} AND score_status IN ('已确认','已公示')")

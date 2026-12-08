@@ -67,6 +67,14 @@ if exist "%CD%\db\migrations\V5__event_registration_deadline.sql" (
   )
   echo       报名结构已检查（赛事报名截止时间）
 )
+if exist "%CD%\db\migrations\V6__closure_fixes.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V6__closure_fixes.sql" >"%TEMP%\cf_v6_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 违纪结案字段升级失败，详情见 %TEMP%\cf_v6_migrate.log
+    goto ERR_DB
+  )
+  echo       业务闭环结构已检查（违纪案件结案字段）
+)
 
 echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1

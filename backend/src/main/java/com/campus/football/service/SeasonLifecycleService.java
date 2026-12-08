@@ -47,11 +47,21 @@ public class SeasonLifecycleService {
         if (next < cur)
             throw new BizException("赛季状态不能回退：一旦结束或归档就无法改回「进行中」");
 
-        // 结束/归档前置条件：本赛季度所有比赛分数录完
+        // 结束/归档前置条件：录分完成 + 成绩归档 + 申诉裁定 + 违纪结案，全部无未决事项。
+        // 现实口径：赛季封存=所有结果生效且争议清完，只看录分会让在途申诉/未归档成绩被冻结。
         if (cur < 2 && next >= 2) {
             int pending = biz.unscoredMatchesOfSeason(seasonId);
             if (pending > 0)
                 throw new BizException("还有 " + pending + " 场比赛未录入分数，请先完成全部录分再结束赛季");
+            int unarchived = biz.unarchivedScoresOfSeason(seasonId);
+            if (unarchived > 0)
+                throw new BizException("还有 " + unarchived + " 场成绩未归档，请先完成公示与归档再结束赛季");
+            int appeals = biz.pendingAppealsOfSeason(seasonId);
+            if (appeals > 0)
+                throw new BizException("还有 " + appeals + " 件申诉未裁定，请先裁定完再结束赛季");
+            int discipline = biz.openDisciplineCount();
+            if (discipline > 0)
+                throw new BizException("还有 " + discipline + " 起违纪案件未结案，请先结案再结束赛季");
         }
 
         // 状态离开「进行中」→ 联动停用该赛季下所有赛事

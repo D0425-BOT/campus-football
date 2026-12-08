@@ -133,6 +133,15 @@ public interface MatchOpsMapper {
     @Delete("DELETE FROM d23_record_sheet WHERE match_id = #{matchId}")
     int clearSheetOfMatch(@Param("matchId") long matchId);
 
+    /** 重赛：判罚随之作废，删除本场红黄牌记录（停赛由 SaveOps 端按触发场次豁免） */
+    @Delete("DELETE FROM d19_foul_record WHERE match_id = #{matchId}")
+    int clearFoulsOfMatch(@Param("matchId") long matchId);
+
+    /** 重赛：本场触发且尚未执行的停赛一并豁免，避免比赛作废却还挂着停赛 */
+    @Update("UPDATE d20_suspension SET waived = 1, exec_status = 3, update_time = NOW() "
+            + "WHERE match_id = #{matchId} AND exec_status <> 1 AND waived = 0")
+    int waiveSuspensionsOfMatch(@Param("matchId") long matchId);
+
     /* ===== 执裁档案（图 1-34） ===== */
 
     @Select("SELECT COUNT(*) FROM d16_referee_assign WHERE referee_id = #{refereeId} AND assign_status = 1")

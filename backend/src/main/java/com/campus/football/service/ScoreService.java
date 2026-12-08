@@ -175,7 +175,21 @@ public class ScoreService {
         }
         // 带状态条件推进，避免与赛前核对等操作并发覆盖
         flow.setMatchStatusIf(matchId, ms, 3);
+        // 现实口径：比赛实际打完（进行中→待确认）即核销该球员本场应执行的停赛一场。
+        // 只在首次由「进行中」推进时核销；比分修改（ms=3 重录）不重复核销。
+        if (ms == 2) consumeSuspensions(matchId);
         return sc;
+    }
+
+    /** 自动核销：本场完赛后，把「触发场次之后、上次执行之后、本队第一场已完赛」的停赛各消耗一场 */
+    private void consumeSuspensions(long matchId) {
+        List<Map<String, Object>> due = flow.suspensionsToConsume(matchId);
+        for (Map<String, Object> s : due) {
+            long id = ((Number) s.get("id")).longValue();
+            int rounds = ((Number) s.get("suspend_rounds")).intValue();
+            if (rounds > 1) flow.decrementSuspension(id, matchId);
+            else flow.completeSuspension(id, matchId);
+        }
     }
 
     /** 六态逐级流转：只允许前进一级，跳级直接拦下；带 status_version 乐观锁 */
@@ -196,18 +210,32 @@ public class ScoreService {
         if (n == 0) throw new BizException("流转失败：数据已被他人修改（乐观锁冲突），请刷新后重试");
 
         if ("已确认".equals(next)) flow.stampConfirm(scoreId);
-        if ("已归档".equals(next)) {
-            Map<String, Object> p = publicityOf(sc);
-            if (p != null) {
-                LocalDateTime end = com.campus.football.util.TimeUtil.toLocalDateTime(p.get("publicity_end_time"));
-                if (end != null && LocalDateTime.now().isBefore(end))
-                    throw new BizException("归档被拦下：公示期 " + rule.publicityHours()
-                            + " 小时尚未结束（截止 " + com.campus.football.util.TimeUtil.toDbString(end)
-                            + "），期满才能归档冻结");
-            }
-            flow.stampArchive(scoreId);
-        }
+        if ("已归档".equals(next)) assertArchivable(sc, scoreId);
         return crud.get("d21_score", scoreId);
+    }
+
+    /**
+     * 现实口径：归档=成绩正式生效，必须在「公示期结束 + 48 小时申诉窗口关闭」且无在途申诉之后。
+     * 公示结束只是能看出结果，申诉窗口内还能翻案，提前归档等于剥夺申诉权。
+     */
+    private void assertArchivable(Map<String, Object> sc, long scoreId) {
+        Map<String, Object> p = publicityOf(sc);
+        if (p != null) {
+            LocalDateTime end = com.campus.football.util.TimeUtil.toLocalDateTime(p.get("appeal_deadline_time"));
+            if (end == null) end = com.campus.football.util.TimeUtil.toLocalDateTime(p.get("publicity_end_time"));
+            if (end != null && LocalDateTime.now().isBefore(end))
+                throw new BizException("归档被拦下：公示期 " + rule.publicityHours()
+                        + " 小时及其后的 " + rule.appealHours()
+                        + " 小时申诉窗口尚未结束（申诉截止 "
+                        + com.campus.football.util.TimeUtil.toDbString(end)
+                        + "），期满且无申诉才能归档");
+        }
+        long matchId = sc.get("match_id") == null ? 0 : ((Number) sc.get("match_id")).longValue();
+        int pending = biz.pendingAppealsOfMatch(matchId);
+        if (pending > 0)
+            throw new BizException("归档被拦下：本场还有 " + pending
+                    + " 件申诉未裁定，须先完成裁定再归档");
+        flow.stampArchive(scoreId);
     }
 
     /**
@@ -260,42 +288,69 @@ public class ScoreService {
             throw new BizException("回退被拦下：必须填写退回原因（不少于 5 个字），便于留痕追溯");
         Map<String, Object> sc = crud.get("d21_score", scoreId);
         String cur = String.valueOf(sc.get("score_status"));
-        String prev;
-        if ("已确认".equals(cur)) {
-            prev = "待确认";
-        } else if ("已公示".equals(cur)) {
-            Map<String, Object> p = publicityOf(sc);
-            if (p != null) {
-                LocalDateTime end = com.campus.football.util.TimeUtil.toLocalDateTime(p.get("publicity_end_time"));
-                if (end != null && LocalDateTime.now().isAfter(end))
-                    throw new BizException("撤销公示被拦下：公示期已于 "
-                            + com.campus.football.util.TimeUtil.toDbString(end)
-                            + " 结束，公示结束后只能归档，不能再撤销");
-            }
-            prev = "已确认";
-        } else {
+        if (!"已确认".equals(cur) && !"已公示".equals(cur))
             throw new BizException("回退被拦下：当前状态为「" + cur
                     + "」，只有「已确认」「已公示」可以退回上一级（已归档为冻结数据，不可回退）");
+        if ("已公示".equals(cur)) assertPublicityOpen(sc);
+        doRollback(scoreId, cur, reason);
+        return crud.get("d21_score", scoreId);
+    }
+
+    /** 公示是否仍在可撤销窗口内（撤销公示 / 裁定自动回退共用） */
+    private void assertPublicityOpen(Map<String, Object> sc) {
+        Map<String, Object> p = publicityOf(sc);
+        if (p != null) {
+            LocalDateTime end = com.campus.football.util.TimeUtil.toLocalDateTime(p.get("publicity_end_time"));
+            if (end != null && LocalDateTime.now().isAfter(end))
+                throw new BizException("撤销公示被拦下：公示期已于 "
+                        + com.campus.football.util.TimeUtil.toDbString(end)
+                        + " 结束，公示结束后只能归档，不能再撤销");
         }
+    }
+
+    /** 回退核心：带乐观锁退回一级，双方确认标记按需清零，消息留痕 */
+    private void doRollback(long scoreId, String cur, String reason) {
+        String prev = "已确认".equals(cur) ? "待确认" : "已确认";
+        Map<String, Object> sc = crud.get("d21_score", scoreId);
         long version = sc.get("status_version") == null ? 0 : ((Number) sc.get("status_version")).longValue();
-        // 回退走同一条带乐观锁的更新语句，保证并发安全
         int n = biz.scoreTransition(scoreId, cur, prev, version);
         if (n == 0) throw new BizException("回退失败：数据已被他人修改（乐观锁冲突），请刷新后重试");
-        // 已确认退回待确认后，双方确认标记清零，需重新各自确认
         if ("已确认".equals(cur)) flow.resetCollegeConfirm(scoreId);
 
-        // 用消息表留痕并通知相关端：d37_message 是现有 40 表中的可用载体，不新增表
         Map<String, Object> msg = new LinkedHashMap<>();
         msg.put("msg_no", NoGen.of("RB"));
         msg.put("sender_id", com.campus.football.util.AuthContext.userId());
         msg.put("receiver_id", null);
         msg.put("msg_type", 3);
         msg.put("title", "成绩回退：" + cur + " → " + prev);
-        msg.put("content", "比赛成绩（score_id=" + scoreId + "）已由学校端回退，原因：" + reason.trim());
+        msg.put("content", "比赛成绩（score_id=" + scoreId + "）已回退，原因：" + reason.trim());
         msg.put("read_status", 0);
         msg.put("send_time", LocalDateTime.now().withNano(0).toString().replace("T", " "));
         crud.create("d37_message", msg);
+    }
 
-        return crud.get("d21_score", scoreId);
+    /**
+     * 裁定改判专用：先判断可否回退，能则回退返回 true；否则返回 false 且不抛异常。
+     * 绝不把 BizException 带进裁定事务——内层事务一旦标记 rollback-only，
+     * 外层即使 catch 了也会在提交时抛 UnexpectedRollbackException，连带裁定一起回滚（曾经的 500 根因）。
+     */
+    public boolean autoRollbackForVerdict(long scoreId, String reason) {
+        Map<String, Object> sc = crud.get("d21_score", scoreId);
+        if (sc == null) return false;
+        String cur = String.valueOf(sc.get("score_status"));
+        if (!"已确认".equals(cur) && !"已公示".equals(cur)) return false;
+        if ("已公示".equals(cur)) {
+            Map<String, Object> p = publicityOf(sc);
+            if (p != null) {
+                LocalDateTime end = com.campus.football.util.TimeUtil.toLocalDateTime(p.get("publicity_end_time"));
+                if (end != null && LocalDateTime.now().isAfter(end)) return false;
+            }
+        }
+        try {
+            doRollback(scoreId, cur, reason);
+            return true;
+        } catch (BizException e) {
+            return false;
+        }
     }
 }

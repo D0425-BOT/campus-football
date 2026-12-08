@@ -229,6 +229,9 @@ EXTRA = {
         "`transfer_reason` VARCHAR(255) NULL COMMENT '【补充】转交原因'",
         "`check_opinion` TEXT NULL COMMENT '【补充】接收学院核查意见'",
         "`check_time` DATETIME NULL COMMENT '【补充】核查完成时间'",
+        "`handle_result` VARCHAR(255) NULL COMMENT '【补充】学校结案处理决定（警告/停赛/扣分/取消资格等）'",
+        "`close_time` DATETIME NULL COMMENT '【补充】结案时间（handle_status=5）'",
+        "`close_by` BIGINT NULL COMMENT '【补充】结案经办人账号'",
     ],
 }
 

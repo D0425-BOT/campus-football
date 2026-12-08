@@ -49,12 +49,25 @@ public class DisciplineController {
         return Result.ok(service.submitAppeal(body));
     }
 
+    /** 学校受理申诉：accept=true 受理、false 不予受理；受理是裁定前的独立动作 */
+    @PostMapping("/appeal/accept")
+    public Result<?> acceptAppeal(@RequestBody Map<String, Object> body) {
+        return Result.ok(service.acceptAppeal(num(body.get("appeal_id")),
+                Boolean.parseBoolean(str(body.getOrDefault("accept", "true")))));
+    }
+
     @PostMapping("/verdict")
     public Result<?> verdict(@RequestBody Map<String, Object> body) {
         Perm.require("disc.verdict");
         return Result.ok(service.verdict(num(body.get("appeal_id")),
                 str(body.get("verdict_type")), str(body.get("verdict")),
                 Boolean.parseBoolean(str(body.getOrDefault("changed", "false")))));
+    }
+
+    /** 学校结案：学院核查完成后给出处理决定，案件走到终态 */
+    @PostMapping("/case/close")
+    public Result<?> closeCase(@RequestBody Map<String, Object> body) {
+        return Result.ok(service.closeCase(num(body.get("report_id")), str(body.get("result"))));
     }
 
     /** 学校端：异常中止挂起比赛列表（第 7 条） */

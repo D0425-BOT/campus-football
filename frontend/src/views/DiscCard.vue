@@ -2,7 +2,7 @@
 <div class="page">
   <div class="card">
     <h3>纪律停赛与申诉受理裁定</h3>
-    <PageTip text="黄牌累计 2 张或红牌停赛 1 场，按赛事单独结算；申诉须在 48 小时内提交，同一事项只可申诉一次。" />
+    <PageTip text="黄牌累计 2 张或红牌停 1 场，换个赛事重新算。球队下一场踢完，这名球员就算停完一场，系统自动销账。申诉须在 48 小时内提交，同一事项只可申诉一次。" />
     <div class="toolbar">
       <el-button v-if="can('disc.card')" type="primary" @click="resetForms(); cardDlg = true">录入判罚</el-button>
       <el-button v-if="can('disc.appeal')" @click="resetForms(); appealDlg = true">提交申诉</el-button>
@@ -46,10 +46,11 @@
       <el-table-column prop="player_name" label="球员" width="150" />
       <el-table-column prop="event_name" label="赛事" width="220" />
       <el-table-column prop="source_card" label="依据" width="150" />
-      <el-table-column prop="suspend_rounds" label="停赛场次" width="110" />
-      <el-table-column prop="waived" label="撤销" width="90">
-        <template #default="{row}"><el-tag size="small" :type="row.waived ? 'info' : 'danger'">{{ row.waived ? '已撤销' : '生效' }}</el-tag></template>
+      <el-table-column prop="suspend_rounds" label="剩余场次" width="110" />
+      <el-table-column label="执行情况" width="110">
+        <template #default="{row}"><el-tag size="small" :type="suspendTag(row)">{{ suspendText(row) }}</el-tag></template>
       </el-table-column>
+      <el-table-column prop="exec_match_id" label="已执行场次" width="120" />
     </el-table>
   </div>
 
@@ -63,7 +64,16 @@
       <el-table-column prop="base_type" label="起算点" width="120" />
       <el-table-column prop="deadline_time" label="截止" width="180" />
       <el-table-column prop="appeal_status" label="状态" width="100">
-        <template #default="{row}"><el-tag size="small" :type="row.appeal_status >= 2 ? 'success' : 'warning'">{{ row.appeal_status >= 2 ? '已裁定' : '待裁定' }}</el-tag></template>
+        <template #default="{row}"><el-tag size="small" :type="appealTag(row.appeal_status)">{{ appealText(row.appeal_status) }}</el-tag></template>
+      </el-table-column>
+      <el-table-column label="受理" width="150" fixed="right">
+        <template #default="{row}">
+          <template v-if="can('disc.verdict') && Number(row.appeal_status) === 0">
+            <el-button link type="success" @click="doAccept(row, true)">受理</el-button>
+            <el-button link type="danger" @click="doAccept(row, false)">不受理</el-button>
+          </template>
+          <span v-else class="muted">—</span>
+        </template>
       </el-table-column>
     </el-table>
   </div>
@@ -152,8 +162,11 @@
         <template #default="{row}">
           <el-button v-if="can('disc.transfer') && row.transfer_status !== 1" link type="primary"
                      @click="openTransfer(row)">转交核查</el-button>
-          <el-button v-if="can('disc.check') && Number(row.transfer_to_org) === myOrg" link type="primary"
+          <el-button v-if="can('disc.check') && Number(row.transfer_to_org) === myOrg && Number(row.transfer_status) === 1" link type="primary"
                      @click="openCheck(row)">填写核查</el-button>
+          <el-button v-if="can('disc.transfer') && Number(row.handle_status) === 4" link type="success"
+                     @click="openClose(row)">结案</el-button>
+          <el-tag v-if="Number(row.handle_status) === 5" size="small" type="success">已结案</el-tag>
         </template>
       </el-table-column>
     </el-table>
@@ -177,6 +190,14 @@
     </el-form>
     <template #footer><el-button @click="checkDlg=false">取消</el-button><el-button type="primary" @click="doCheck">提交核查</el-button></template>
   </el-dialog>
+
+  <el-dialog v-model="closeDlg" title="违纪案件结案" width="460px">
+    <p class="muted">请写清处理决定，例如：警告 / 停赛 1 场 / 扣除 3 分 / 取消参赛资格。结案后案件不能再改。</p>
+    <el-form label-width="100px">
+      <el-form-item label="处理决定"><el-input v-model="closeForm.result" type="textarea" :rows="3" /></el-form-item>
+    </el-form>
+    <template #footer><el-button @click="closeDlg=false">取消</el-button><el-button type="success" @click="doClose">确认结案</el-button></template>
+  </el-dialog>
 </div>
 </template>
 <script setup>
@@ -198,11 +219,16 @@ const appealMatches = computed(() => appealForm.appeal_type === 2
 const verdictForm = reactive({ appeal_id: null, verdict_type: '维持', verdict: '', changed: false })
 
 const reports = ref([]), colleges = ref([]), timeline = ref([])
-const transferDlg = ref(false), checkDlg = ref(false)
+const transferDlg = ref(false), checkDlg = ref(false), closeDlg = ref(false)
 const transferForm = reactive({ report_id: null, to_org_id: null, reason: '' })
 const checkForm = reactive({ report_id: null, opinion: '' })
+const closeForm = reactive({ report_id: null, result: '' })
 function transferText(s) { return ({0:'未转交',1:'待核查',2:'已核查'})[Number(s)] ?? '未转交' }
 function transferTag(s) { return Number(s) === 2 ? 'success' : Number(s) === 1 ? 'warning' : 'info' }
+function appealText(s) { return ({0:'待受理',1:'已受理',2:'已裁定',3:'不受理'})[Number(s)] ?? '待受理' }
+function appealTag(s) { return Number(s) === 2 ? 'success' : Number(s) === 1 ? 'primary' : Number(s) === 3 ? 'info' : 'warning' }
+function suspendText(row) { return Number(row.waived) ? '已豁免' : Number(row.exec_status) === 1 ? '已执行' : '待执行' }
+function suspendTag(row) { return Number(row.waived) ? 'info' : Number(row.exec_status) === 1 ? 'success' : 'warning' }
 function openTransfer(row) {
   transferForm.report_id = row.id; transferForm.to_org_id = null; transferForm.reason = ''
   transferDlg.value = true
@@ -210,6 +236,18 @@ function openTransfer(row) {
 function openCheck(row) {
   checkForm.report_id = row.id; checkForm.opinion = ''
   checkDlg.value = true
+}
+function openClose(row) {
+  closeForm.report_id = row.id; closeForm.result = ''
+  closeDlg.value = true
+}
+async function doAccept(row, accept) {
+  await request.post('/m07/appeal/accept', { appeal_id: row.id, accept })
+  ElMessage.success(accept ? '已受理，将组织复核裁定' : '已标记为不予受理'); load()
+}
+async function doClose() {
+  await request.post('/m07/case/close', { ...closeForm })
+  ElMessage.success('案件已结案'); closeDlg.value = false; load()
 }
 async function doTransfer() {
   await request.post('/m07/transfer', { ...transferForm })

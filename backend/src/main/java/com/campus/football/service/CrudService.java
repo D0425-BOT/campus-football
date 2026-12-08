@@ -3,6 +3,7 @@ package com.campus.football.service;
 import com.campus.football.common.BizException;
 import com.campus.football.mapper.CrudMapper;
 import com.campus.football.util.AuthContext;
+import com.campus.football.util.Dict;
 import com.campus.football.util.ScopeGuard;
 import com.campus.football.util.TableMeta;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -210,6 +211,8 @@ public class CrudService {
             Object v = e.getValue();
             if (v instanceof String s && s.trim().isEmpty() && d.isTyped(k)) continue;
             if (v == null && d.isTyped(k)) continue;
+            // 码值字段归一化：中文（如「十一人制」）→ 数字码，避免 TINYINT 列收到中文报 500
+            v = Dict.normalizeCrud(table, k, v);
             clean.put(k, v);
         }
         if (creating) {

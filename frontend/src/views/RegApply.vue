@@ -15,6 +15,27 @@
     </div>
   </div>
 
+  <!-- 学院端：把学校发布的赛事转发给本院主教练（严格两级，学院不转发教练看不到） -->
+  <div class="card" v-if="can('event.forward')">
+    <h3>赛事报名转发</h3>
+    <PageTip text="学校发布的赛事会先到这里。请确认后转发给本院主教练，主教练收到后才能为球员报名。转发只需一次。" />
+    <el-table :data="forwardRows" border stripe size="small" empty-text="暂无待转发的赛事">
+      <el-table-column prop="event_name" label="赛事" />
+      <el-table-column prop="season_name" label="赛季" width="150" />
+      <el-table-column prop="reg_deadline" label="报名截止" width="190" />
+      <el-table-column label="状态" width="100">
+        <template #default="{row}"><el-tag size="small" :type="row.forwarded ? 'success' : 'warning'">{{ row.forwarded ? '已转发' : '待转发' }}</el-tag></template>
+      </el-table-column>
+      <el-table-column label="操作" width="150">
+        <template #default="{row}">
+          <el-button size="small" type="primary" :disabled="row.forwarded" @click="doForward(row)">
+            {{ row.forwarded ? '已转发' : '转发给本院主教练' }}
+          </el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+  </div>
+
   <!-- 我的参赛资格：审核状态与报名资格按同一个赛季口径展示 -->
   <div class="card" v-if="is('STUDENT') && qualStatus">
     <h3>我的参赛资格</h3>
@@ -163,6 +184,7 @@ import { useAuthStore } from '../store/auth'
 const auth = useAuthStore()
 const quals = ref([]), regs = ref([]), roster = ref([]), teams = ref([])
 const seasons = ref([]), events = ref([]), players = ref([])
+const forwardRows = ref([])
 const qualStatus = ref(null)
 const qualAlertType = computed(() => {
   const st = qualStatus.value?.status
@@ -212,6 +234,16 @@ async function loadMeta() {
     seasonId.value = cur?.season_id ?? seasonId.value
   }
 }
+async function loadForwardable() {
+  if (!can('event.forward')) return
+  try { forwardRows.value = await request.get('/m03/forwardable-events') || [] }
+  catch (e) { forwardRows.value = [] }
+}
+async function doForward(row) {
+  const r = await request.post('/m03/event/forward', { event_id: row.id })
+  ElMessage.success(r?.tip || '已转发给本院主教练')
+  await loadForwardable()
+}
 async function loadQualStatus() {
   try {
     qualStatus.value = await request.get('/m03/qualification-status', { params: { eventId: eventId.value } }) || null
@@ -230,6 +262,7 @@ async function onEventChange() {
 }
 async function loadAll() {
   await loadMeta()
+  await loadForwardable()
   const [q, r, t] = await Promise.all([
     request.get('/m03/qualifications'), request.get('/m03/registrations'),
     request.get('/data/d05_team', { params: { size: 100 } })

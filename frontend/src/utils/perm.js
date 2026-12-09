@@ -18,6 +18,7 @@ export const ACTIONS = {
   'reg.submit':         ['主教练报送参赛名单', 'COACH'],
   'reg.approve':        ['参赛名单审批',     'SCHOOL'],
   'event.publish':      ['发布赛事开放报名', 'SCHOOL'],
+  'event.forward':      ['学院转发赛事报名给本院主教练', 'COLLEGE'],
   'sch.validate':       ['编排三约束校验',   'SCHOOL'],
   'sch.draw':           ['抽签编排',         'SCHOOL'],
   'sch.publish':        ['发布赛程',         'SCHOOL'],

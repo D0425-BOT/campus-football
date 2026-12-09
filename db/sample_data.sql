@@ -550,7 +550,7 @@ INSERT IGNORE INTO `d03_permission` (`id`,`role_id`,`role_code`,`menu_code`,`api
  (9, 2, 'COLLEGE', 'M14_COLLEGE_COORD', '/api/m09/college',     1),
  (10,3, 'REFEREE', 'M05_REFEREE',       '/api/m05/referee',     1),
  (11,4, 'COACH',   'M08_TRAINING',      '/api/m08/training',    1),
- (12,5, 'STUDENT', 'M03_REGISTER',      '/api/m03/apply',       1),
+ (12,4, 'COACH',   'M03_REGISTER',      '/api/m03/apply',       1),
  (13,5, 'STUDENT', 'M07_DISCIPLINE',    '/api/m07/appeal',      1),
  (14,5, 'STUDENT', 'M15_STU_ATTEND',    '/api/m10/attend',      1),
  (16,2, 'COLLEGE', 'M06_SCORE',         '/api/m06/confirm',     1),
@@ -614,3 +614,27 @@ SET q.`college_id` = a.`org_id`
 WHERE a.`org_id` IS NOT NULL AND (q.`college_id` IS NULL OR q.`college_id` <> a.`org_id`);
 
 UPDATE `d11_qualification` SET `review_status` = 1 WHERE `review_status` = 3;
+
+-- ====================================================================================
+-- 两级赛事发布待办（可重复执行，幂等）
+-- 学校发布赛事后：先给各学院管理员发「待转发」待办（biz_type=7）；
+-- 学院管理员在首页点「转发给本院主教练」后才给主教练发报名待办（biz_type=8）。
+-- 这里按「全体学院管理员」而非「赛季参赛队伍」下发，赛事 8/9 挂空赛季也能收到。
+-- ====================================================================================
+INSERT INTO `d38_todo` (`todo_no`, `receiver_id`, `biz_type`, `biz_id`, `todo_status`, `due_time`)
+SELECT CONCAT('EVTD', e.id, '-', a.id), a.id, 7, e.id, 0, e.reg_deadline
+FROM `d10_event` e
+JOIN `d01_account` a ON a.default_role = 2 AND a.org_id > 0 AND a.account_status = 1
+LEFT JOIN `d38_todo` t ON t.biz_type = 7 AND t.biz_id = e.id AND t.receiver_id = a.id
+WHERE e.publish_status = 1 AND e.status = 1 AND t.id IS NULL;
+
+INSERT INTO `d37_message` (`msg_no`, `sender_id`, `receiver_id`, `msg_type`, `title`, `content`, `read_status`, `send_time`)
+SELECT CONCAT('EVTM', e.id, '-', a.id), 1, a.id, 1,
+       CONCAT('赛事开放报名：', e.event_name),
+       CONCAT('「', e.event_name, '」已由学校发布，请转发给本院主教练并组织报名。报名截止：',
+              IFNULL(DATE_FORMAT(e.reg_deadline, '%Y-%m-%d %H:%i:%s'), '未设置')),
+       0, NOW()
+FROM `d10_event` e
+JOIN `d01_account` a ON a.default_role = 2 AND a.org_id > 0 AND a.account_status = 1
+LEFT JOIN `d37_message` m ON m.msg_no = CONCAT('EVTM', e.id, '-', a.id)
+WHERE e.publish_status = 1 AND e.status = 1 AND m.id IS NULL;

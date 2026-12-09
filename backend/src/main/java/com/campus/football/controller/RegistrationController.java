@@ -17,10 +17,20 @@ public class RegistrationController {
     @GetMapping("/published-events")
     public Result<?> publishedEvents() { return Result.ok(service.publishedEvents()); }
 
-    /** 学校端发布赛事：开放报名并给各队主教练发待办+消息 */
+    /** 学校端发布赛事：开放报名并给各学院管理员发「待转发」待办+消息 */
     @PostMapping("/event/publish")
     public Result<?> publishEvent(@RequestBody Map<String, Object> body) {
         return Result.ok(service.publishEvent(num(body.get("event_id"))));
+    }
+
+    /** 学院端「赛事报名转发」列表：已发布赛事 + 本院是否已转发 */
+    @GetMapping("/forwardable-events")
+    public Result<?> forwardableEvents() { return Result.ok(service.forwardableEvents()); }
+
+    /** 学院端转发赛事报名给本院主教练（严格两级，手动转发，幂等） */
+    @PostMapping("/event/forward")
+    public Result<?> forwardEvent(@RequestBody Map<String, Object> body) {
+        return Result.ok(service.forwardEvent(num(body.get("event_id"))));
     }
 
     @GetMapping("/qualifications")

@@ -567,8 +567,14 @@ public class RegistrationService {
     }
 
     /**
-     * 发布赛事：把 draft 改成已发布，并给该赛季每支队伍的主教练生成报名待办 + 站内消息。
-     * 幂等：重复发布不重复发待办/消息（以 biz_type=7、biz_id=eventId 去重）。
+     * 发布赛事（两级下发第一级）：把 draft 改成已发布，并给「各学院管理员」发待转发待办 + 站内消息。
+     *
+     * 口径（用户拍板）：学校点发布 → 先发给各学院管理员（biz_type=7 待转发）→ 学院管理员再手动
+     * 转发给本院主教练（biz_type=8 待报名）→ 教练才开始报名。学校不直接通知教练。
+     *
+     * 通知对象按「全体学院管理员」（default_role=2、org_id>0、启用）而非「赛季参赛队伍所属学院」，
+     * 因此赛事 8/9 挂着无队伍的赛季 10 也能补发到位；避免重蹈旧逻辑按队伍找学院却无人可发的覆辙。
+     * 幂等：以 biz_type=7、biz_id=eventId、receiver_id=学院管理员 去重，重复发布不重复发送。
      */
     @Transactional
     public Map<String, Object> publishEvent(long eventId) {
@@ -585,7 +591,7 @@ public class RegistrationService {
         patch.put("publish_status", 1);
         Map<String, Object> res = crud.update("d10_event", eventId, patch);
 
-        // 幂等去重：已发过报名待办的教练不再重复发送
+        // 幂等去重：已发过待转发待办的学院管理员不再重复发送
         Set<Long> notified = new HashSet<>();
         Map<String, Object> todoCond = new LinkedHashMap<>();
         todoCond.put("biz_type", 7);
@@ -594,33 +600,29 @@ public class RegistrationService {
                 Collections.emptyList(), "id", 500, 0))
             notified.add(lng(t.get("receiver_id"), 0));
 
-        // 通知对象：该赛季所有参赛学院的教练。优先按 d05_team.coach_id（真实绑定的主教练），
-        // 演示数据里多数队伍 coach_id 为空，此时按学院账号找主教练（user_name 含「主教练」），
-        // 再退化到该学院第一个启用教练账号。保证每个参赛学院都能收到报名通知。
-        Map<String, Object> teamCond = new LinkedHashMap<>();
-        teamCond.put("season_id", seasonId);
-        List<Map<String, Object>> teams = crud.list("d05_team", teamCond, null,
+        // 学院管理员：按学院去重（一个学院只通知一次，COL000 总管理员 org_id=0 跳过）
+        Map<String, Object> adminCond = new LinkedHashMap<>();
+        adminCond.put("default_role", 2);
+        adminCond.put("account_status", 1);
+        List<Map<String, Object>> admins = crud.list("d01_account", adminCond, null,
                 Collections.emptyList(), "id", 500, 0);
-        Map<Long, Long> collegeCoach = new LinkedHashMap<>();
-        Map<Long, String> collegeTeam = new LinkedHashMap<>();
-        for (Map<String, Object> t : teams) {
-            long collegeId = lng(t.get("college_id"), 0);
+        Map<Long, String> collegeName = new LinkedHashMap<>();
+        for (Map<String, Object> a : admins) {
+            long collegeId = lng(a.get("org_id"), 0);
             if (collegeId <= 0) continue;
-            collegeTeam.putIfAbsent(collegeId, String.valueOf(t.getOrDefault("team_name", "本队")));
-            long coachId = lng(t.get("coach_id"), 0);
-            if (coachId > 0) collegeCoach.putIfAbsent(collegeId, coachId);
-            else collegeCoach.putIfAbsent(collegeId, findCollegeCoach(collegeId));
+            collegeName.putIfAbsent(collegeId, collegeNameOf(collegeId));
         }
+
         int sent = 0;
         String eventName = String.valueOf(ev.getOrDefault("event_name", "赛事"));
-        for (Map.Entry<Long, Long> e : collegeCoach.entrySet()) {
-            long collegeId = e.getKey(), coachId = e.getValue();
-            if (coachId <= 0 || notified.contains(coachId)) continue;
-            String teamName = collegeTeam.getOrDefault(collegeId, "本队");
+        String deadline = TimeUtil.toDbString(TimeUtil.toLocalDateTime(ev.get("reg_deadline")));
+        for (Map.Entry<Long, String> e : collegeName.entrySet()) {
+            long adminId = findCollegeAdmin(e.getKey());
+            if (adminId <= 0 || notified.contains(adminId)) continue;
             try {
                 Map<String, Object> todo = new LinkedHashMap<>();
                 todo.put("todo_no", NoGen.of("T"));
-                todo.put("receiver_id", coachId);
+                todo.put("receiver_id", adminId);
                 todo.put("biz_type", 7);
                 todo.put("biz_id", eventId);
                 todo.put("todo_status", 0);
@@ -630,12 +632,11 @@ public class RegistrationService {
                 Map<String, Object> msg = new LinkedHashMap<>();
                 msg.put("msg_no", NoGen.of("M"));
                 msg.put("sender_id", AuthContext.userId());
-                msg.put("receiver_id", coachId);
+                msg.put("receiver_id", adminId);
                 msg.put("msg_type", 1);
-                msg.put("title", "赛事开放报名：" + eventName);
-                msg.put("content", "「" + eventName + "」已开放报名，请为你学院的队伍（" + teamName
-                        + "）办理球员资格申请与名单报送。报名截止："
-                        + TimeUtil.toDbString(TimeUtil.toLocalDateTime(ev.get("reg_deadline"))));
+                msg.put("title", "赛事待转发：" + eventName);
+                msg.put("content", "「" + eventName + "」已由学校发布，请转发给本院主教练（"
+                        + e.getValue() + "）组织报名。报名截止：" + deadline);
                 msg.put("read_status", 0);
                 msg.put("send_time", LocalDateTime.now());
                 crud.create("d37_message", msg);
@@ -643,18 +644,171 @@ public class RegistrationService {
             } catch (Exception ignored) { /* 单条通知失败不影响发布本身 */ }
         }
         res.put("tip", published == 1
-                ? "赛事已是发布状态，本次补发 " + sent + " 条报名通知"
-                : "赛事已发布，已通知 " + sent + " 支队伍的主教练开始报名");
+                ? "赛事已是发布状态，本次向学院补发 " + sent + " 条待转发通知"
+                : "赛事已发布，已通知 " + sent + " 个学院，请各学院转发给本院主教练");
         res.put("notified", sent);
         return res;
     }
 
-    /** 学院端报名页只显示已发布赛事：在通用查询之外再做一道业务过滤 */
+    /** 学院端「赛事报名转发」列表：已发布赛事 + 本院是否已转发标记 */
+    public List<Map<String, Object>> forwardableEvents() {
+        Perm.require("event.forward");
+        Map<String, Object> cond = new LinkedHashMap<>();
+        cond.put("publish_status", 1);
+        cond.put("status", 1);
+        List<Map<String, Object>> all = crud.list("d10_event", cond, null,
+                Collections.emptyList(), "id", 500, 0);
+        // 已转发：本院主教练收到过 biz_type=8 待办的赛事
+        long coachId = findCollegeCoach(AuthContext.collegeScope());
+        Set<Long> done = new HashSet<>();
+        if (coachId > 0) {
+            Map<String, Object> c = new LinkedHashMap<>();
+            c.put("biz_type", 8);
+            c.put("receiver_id", coachId);
+            for (Map<String, Object> t : crud.list("d38_todo", c, null,
+                    Collections.emptyList(), "id", 500, 0))
+                done.add(lng(t.get("biz_id"), 0));
+        }
+        List<Map<String, Object>> res = new ArrayList<>();
+        for (Map<String, Object> e : all) {
+            long eventId = lng(e.get("id"), 0);
+            Map<String, Object> row = new LinkedHashMap<>(e);
+            row.put("forwarded", done.contains(eventId) ? 1 : 0);
+            try {
+                Map<String, Object> s = crud.get("d08_season", lng(e.get("season_id"), 0));
+                row.put("season_name", s == null ? "" : s.getOrDefault("season_name", ""));
+            } catch (Exception ignored) { row.put("season_name", ""); }
+            res.add(row);
+        }
+        return res;
+    }
+
+    /**
+     * 发布赛事（两级下发第二级）：学院管理员把赛事转发给本院主教练。
+     *
+     * 拍板口径：手动转发（学院有把关权）、只发主教练、严格两级（学院不转发教练就收不到）、
+     * 无超时自动转发兜底。幂等：同一赛事同一主教练只转发一次。
+     */
+    @Transactional
+    public Map<String, Object> forwardEvent(long eventId) {
+        Perm.require("event.forward");
+        if (!AuthContext.is("COLLEGE"))
+            throw new BizException("转发被拦下：只有学院管理员可以转发赛事报名通知");
+        long collegeId = AuthContext.collegeScope();
+        if (collegeId <= 0)
+            throw new BizException("转发被拦下：当前学院账号未绑定学院，无法确定转发对象");
+        Map<String, Object> ev = crud.get("d10_event", eventId);
+        if (ev == null) throw new BizException("转发被拦下：赛事 #" + eventId + " 不存在");
+        if (intOf(ev.get("publish_status"), 0) != 1)
+            throw new BizException("转发被拦下：赛事尚未发布，不能转发报名通知");
+
+        long coachId = findCollegeCoach(collegeId);
+        if (coachId <= 0)
+            throw new BizException("转发被拦下：本院没有主教练账号，请联系学校在「账号与身份」中维护");
+
+        // 幂等：查该主教练是否已收到本赛事的报名待办（biz_type=8）
+        Map<String, Object> sentCond = new LinkedHashMap<>();
+        sentCond.put("biz_type", 8);
+        sentCond.put("biz_id", eventId);
+        sentCond.put("receiver_id", coachId);
+        boolean already = !crud.list("d38_todo", sentCond, null,
+                Collections.emptyList(), "id", 1, 0).isEmpty();
+        if (already) {
+            Map<String, Object> r = new LinkedHashMap<>();
+            r.put("forwarded", 0);
+            r.put("tip", "本院已转发过该赛事，无需重复转发");
+            return r;
+        }
+
+        String eventName = String.valueOf(ev.getOrDefault("event_name", "赛事"));
+        String college = collegeNameOf(collegeId);
+        String deadline = TimeUtil.toDbString(TimeUtil.toLocalDateTime(ev.get("reg_deadline")));
+        Map<String, Object> todo = new LinkedHashMap<>();
+        todo.put("todo_no", NoGen.of("T"));
+        todo.put("receiver_id", coachId);
+        todo.put("biz_type", 8);
+        todo.put("biz_id", eventId);
+        todo.put("todo_status", 0);
+        todo.put("due_time", ev.get("reg_deadline"));
+        crud.create("d38_todo", todo);
+
+        Map<String, Object> msg = new LinkedHashMap<>();
+        msg.put("msg_no", NoGen.of("M"));
+        msg.put("sender_id", AuthContext.userId());
+        msg.put("receiver_id", coachId);
+        msg.put("msg_type", 1);
+        msg.put("title", "赛事报名：" + eventName);
+        msg.put("content", "学院已向你转发「" + eventName + "」，请为本院队伍办理球员资格申请与名单报送。"
+                + "报名截止：" + deadline);
+        msg.put("read_status", 0);
+        msg.put("send_time", LocalDateTime.now());
+        crud.create("d37_message", msg);
+
+        // 办结本院管理员收到的「待转发」待办（biz_type=7），避免待办首页一直挂着
+        Map<String, Object> pending = new LinkedHashMap<>();
+        pending.put("biz_type", 7);
+        pending.put("biz_id", eventId);
+        pending.put("receiver_id", AuthContext.userId() == null ? -1 : AuthContext.userId());
+        for (Map<String, Object> t : crud.list("d38_todo", pending, null,
+                Collections.emptyList(), "id", 100, 0)) {
+            Map<String, Object> done = new LinkedHashMap<>();
+            done.put("todo_status", 1);
+            done.put("finish_time", LocalDateTime.now());
+            crud.update("d38_todo", lng(t.get("id"), 0), done);
+        }
+
+        Map<String, Object> r = new LinkedHashMap<>();
+        r.put("forwarded", 1);
+        r.put("coach_id", coachId);
+        r.put("tip", "已转发给" + college + "主教练，教练现在可以开始报名");
+        return r;
+    }
+
+    /** 找某学院的管理员账号：优先 org_id 命中的，退化到 user_name 含「负责人」的 */
+    private long findCollegeAdmin(long collegeId) {
+        Map<String, Object> cond = new LinkedHashMap<>();
+        cond.put("default_role", 2);
+        cond.put("org_id", collegeId);
+        cond.put("account_status", 1);
+        List<Map<String, Object>> admins = crud.list("d01_account", cond, null,
+                Collections.emptyList(), "id", 20, 0);
+        if (!admins.isEmpty()) return lng(admins.get(0).get("id"), 0);
+        for (Map<String, Object> a : admins) {
+            if (String.valueOf(a.getOrDefault("user_name", "")).contains("负责人"))
+                return lng(a.get("id"), 0);
+        }
+        return 0;
+    }
+
+    /** 学院名称，仅供提示文案使用 */
+    private String collegeNameOf(long collegeId) {
+        try {
+            Map<String, Object> c = crud.get("d04_college", collegeId);
+            if (c != null) return String.valueOf(c.getOrDefault("college_name", "本院"));
+        } catch (Exception ignored) { /* 展示用，取不到不影响主流程 */ }
+        return "本院";
+    }
+
+    /** 已发布赛事列表：教练端只显示本院主教练已收到转发的赛事（严格两级，学院不转发就看不到） */
     public List<Map<String, Object>> publishedEvents() {
         Map<String, Object> cond = new LinkedHashMap<>();
         cond.put("publish_status", 1);
         cond.put("status", 1);
-        return crud.list("d10_event", cond, null, Collections.emptyList(), "id", 500, 0);
+        List<Map<String, Object>> all = crud.list("d10_event", cond, null,
+                Collections.emptyList(), "id", 500, 0);
+        if (!AuthContext.is("COACH")) return all;
+        long me = AuthContext.userId() == null ? -1 : AuthContext.userId();
+        Map<String, Object> fCond = new LinkedHashMap<>();
+        fCond.put("biz_type", 8);
+        fCond.put("receiver_id", me);
+        Set<Long> forwarded = new HashSet<>();
+        for (Map<String, Object> t : crud.list("d38_todo", fCond, null,
+                Collections.emptyList(), "id", 500, 0))
+            forwarded.add(lng(t.get("biz_id"), 0));
+        List<Map<String, Object>> res = new ArrayList<>();
+        for (Map<String, Object> e : all)
+            if (forwarded.contains(lng(e.get("id"), 0))) res.add(e);
+        return res;
     }
 
     static long lng(Object o, long def) { try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return def; } }

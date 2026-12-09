@@ -43,8 +43,9 @@ public final class Perm {
         put("reg.submit",          "主教练报送参赛名单", "COACH");
         put("reg.approve",         "参赛名单审批",     "SCHOOL");
 
-        // 赛事发布与报名
+        // 赛事发布与报名：两级下发（学校发布 → 学院管理员转发 → 主教练报名）
         put("event.publish",       "发布赛事开放报名", "SCHOOL");
+        put("event.forward",       "学院转发赛事报名给本院主教练", "COLLEGE");
 
         // 编排与赛程发布
         put("sch.validate",        "编排三约束校验",   "SCHOOL");

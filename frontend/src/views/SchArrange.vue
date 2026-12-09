@@ -313,14 +313,14 @@ async function publish() {
   const r = await request.post('/m04/publish', { event_id: eventId.value })
   ElMessage.success(r.msg); load()
 }
-/** 发布赛事：草稿 → 开放报名，自动给各院主教练发待办+消息 */
+/** 发布赛事：草稿 → 开放报名，先通知各学院管理员，由学院转发给本院主教练 */
 async function publishEvent() {
   const cur = events.value.find(e => e.id === eventId.value)
   try {
-    await ElMessageBox.confirm(`确认发布「${cur?.event_name || '该赛事'}」？发布后将开放报名，并通知各院主教练。`, '发布赛事', { type: 'warning' })
+    await ElMessageBox.confirm(`确认发布「${cur?.event_name || '该赛事'}」？发布后将开放报名，先通知各学院管理员，再由学院转发给本院主教练。`, '发布赛事', { type: 'warning' })
   } catch { return }
   const r = await request.post('/m03/event/publish', { event_id: eventId.value })
-  ElMessage.success(r?.tip || '赛事已发布，已开放报名')
+  ElMessage.success(r?.tip || '赛事已发布，已通知各学院')
   await loadEvents() // 刷新下拉里的「草稿·未发布」标记与按钮状态
 }
 /** 一键指派：操作确认 → 提交选中/筛选出的待指派场次 → 结果反馈（含失败明细） */

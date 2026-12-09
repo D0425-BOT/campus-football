@@ -91,6 +91,14 @@ if exist "%CD%\db\migrations\V8__coach_registration_menu.sql" (
   )
   echo       报名菜单已检查（主教练代报名）
 )
+if exist "%CD%\db\migrations\V9__two_stage_event_publish.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V9__two_stage_event_publish.sql" >"%TEMP%\cf_v9_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 两级赛事发布迁移失败，详情见 %TEMP%\cf_v9_migrate.log
+    goto ERR_DB
+  )
+  echo       两级赛事发布已检查（学校→学院→主教练）
+)
 
 echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1

@@ -145,6 +145,8 @@ public class CrudService {
         }
         // 教练端训练类 6 张表强制按本人队伍隔离（四端改进第 1 条）
         cond = ScopeGuard.filterQuery(table, cond);
+        // 赛事发布：非学校端通用查询只能看到已发布赛事，草稿不对外暴露（学校端配置页看全部）
+        if ("d10_event".equals(table) && !AuthContext.is("SCHOOL")) cond.put("publish_status", 1);
         int page = intOf(query == null ? null : query.get("page"), 1);
         int size = Math.min(intOf(query == null ? null : query.get("size"), 20), 200);
         String keyword = query == null ? null : str(query.get("keyword"));
@@ -259,6 +261,8 @@ public class CrudService {
             clean.put("lineup_status", 0);
             assertLineupMatchScope(clean);
         }
+        // 新建赛事一律从草稿开始，必须走学校端「发布」才对学院开放报名
+        if ("d10_event".equals(table)) clean.put("publish_status", 0);
         // 请假提交走业务接口，审批人不能由前端指定
         if ("d30_leave".equals(table)) {
             clean.put("approve_status", 0);
@@ -288,6 +292,9 @@ public class CrudService {
             throw new BizException("出场阵容已提交并锁定，请先撤回后再修改");
         Map<String, Object> clean = cleanData(table, data, false);
         if (clean.isEmpty()) throw new BizException("没有可更新的字段");
+        // 赛事发布只能走学校端的发布接口，通用修改不得改发布状态
+        if ("d10_event".equals(table) && clean.containsKey("publish_status") && !AuthContext.is("SCHOOL"))
+            throw new BizException("越权操作被拦下：赛事发布只能由学校端办理");
         if ("d32_lineup".equals(table) && clean.containsKey("lineup_status"))
             throw new BizException("阵容提交被拦下：请先保存草稿，再到「出场阵容」页点提交并等待校验");
         // 改阵容草稿时同样不能把本队球员改挂到别的队比赛上

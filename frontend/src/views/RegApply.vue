@@ -2,15 +2,13 @@
 <div class="page">
   <div class="card">
     <h3>报名 → 资格审核 → 名单报送审批</h3>
-    <PageTip text="名单须 11–20 人，经学院初审、学校复核后锁定。报名截止前可调整名单；学校退回后可修改并重新报送。" />
+    <PageTip text="由主教练为本队球员代办资格申请与名单报送。名单须 11–20 人，经学院初审、学校复核后锁定；报名截止前可调整，学校退回后可修改并重新报送。" />
     <el-alert v-if="registrationClosed" type="warning" :closable="false" show-icon style="margin-bottom:12px">
       <template #title>该赛事报名已于 {{ regDeadlineText }} 截止，名单不能调整或报送</template>
     </el-alert>
     <div class="toolbar">
-      <el-button v-if="can('qual.apply')" type="primary"
-                 :disabled="qualStatus && qualStatus.can_apply === false"
-                 @click="applyDlg = true">
-        {{ qualStatus && qualStatus.can_apply === false ? '资格申请已提交（不可重复）' : (canResubmit ? '重新提交参赛资格申请' : '提交参赛资格申请') }}
+      <el-button v-if="can('qual.apply')" type="primary" @click="openApply">
+        代球员提交资格申请
       </el-button>
       <el-button @click="loadAll">刷新</el-button>
       <span v-if="is('STUDENT') && qualStatus" class="muted">当前赛季 {{ qualStatus.season_name }}</span>
@@ -63,7 +61,7 @@
   <div class="card">
     <h3>名单报送与审批</h3>
     <div class="toolbar">
-      <el-select v-model="teamId" style="width:220px" placeholder="选择队伍">
+      <el-select v-model="teamId" style="width:220px" placeholder="选择队伍" :disabled="is('COACH')">
         <el-option v-for="t in teams" :key="t.id" :label="t.team_name" :value="t.id" />
       </el-select>
       <el-select v-model="eventId" style="width:200px" placeholder="选择赛事" @change="onEventChange">
@@ -114,21 +112,21 @@
     </el-table>
   </div>
 
-  <el-dialog v-if="can('qual.apply')" v-model="applyDlg" title="提交参赛资格申请" width="480px">
-    <el-form :model="applyForm" ref="applyRef" label-width="110px" :rules="applyRules">
-      <el-form-item label="赛季" prop="season_id">
-        <el-select v-model="applyForm.season_id" style="width:100%" placeholder="选择赛季">
-          <el-option v-for="s in seasons" :key="s.id" :label="s.season_name" :value="s.id" />
-        </el-select>
-      </el-form-item>
-      <el-form-item label="体检合格" prop="physical_ok">
-        <el-select v-model="applyForm.physical_ok"><el-option label="合格" :value="1"/><el-option label="不合格" :value="0"/></el-select>
-      </el-form-item>
-      <el-form-item label="保险有效" prop="insurance_ok">
-        <el-select v-model="applyForm.insurance_ok"><el-option label="有效" :value="1"/><el-option label="过期" :value="0"/></el-select>
-      </el-form-item>
-    </el-form>
-    <template #footer><el-button @click="applyDlg=false">取消</el-button><el-button type="primary" @click="doApply">提交</el-button></template>
+  <el-dialog v-if="can('qual.apply')" v-model="applyDlg" title="代球员提交参赛资格申请" width="560px">
+    <div class="muted" style="margin-bottom:10px">勾选本队球员批量提交资格申请。已通过或待审的球员会自动跳过，被退回的可重新提交。</div>
+    <el-table :data="applyCandidates" border stripe size="small" max-height="360" ref="applyTableRef"
+              @selection-change="v => applySelected = v">
+      <el-table-column type="selection" width="45" :selectable="row => !row.qual_passed" />
+      <el-table-column prop="user_name" label="球员" width="140" />
+      <el-table-column prop="account_no" label="学号" width="140" />
+      <el-table-column prop="qual_status" label="资格状态" />
+    </el-table>
+    <template #footer>
+      <el-button @click="applyDlg=false">取消</el-button>
+      <el-button type="primary" :disabled="!applySelected.length" @click="doApply">
+        提交（已选 {{ applySelected.length }} 人）
+      </el-button>
+    </template>
   </el-dialog>
 
   <el-dialog v-if="can('roster.add')" v-model="addDlg" title="添加球员到名单" width="560px">
@@ -160,7 +158,9 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import { ElMessage } from 'element-plus'
 import request from '../api/request'
 import { can, is, roleName } from '../utils/perm'
+import { useAuthStore } from '../store/auth'
 
+const auth = useAuthStore()
 const quals = ref([]), regs = ref([]), roster = ref([]), teams = ref([])
 const seasons = ref([]), events = ref([]), players = ref([])
 const qualStatus = ref(null)
@@ -170,16 +170,9 @@ const qualAlertType = computed(() => {
 })
 const teamId = ref(1), eventId = ref(null), seasonId = ref(null)
 const applyDlg = ref(false), addDlg = ref(false), applyRef = ref()
-const applyForm = reactive({ season_id: null, physical_ok: 1, insurance_ok: 1 })
-const applyRules = {
-  season_id:[{required:true,message:'请选择赛季',trigger:'change'}],
-  physical_ok:[{required:true,message:'请选择',trigger:'change'}],
-  insurance_ok:[{required:true,message:'请选择',trigger:'change'}]
-}
+// 教练代报名：候选球员来自本队学院的学生列表，批量勾选提交资格申请
+const applyCandidates = ref([]), applySelected = ref([]), applyTableRef = ref()
 const addForm = reactive({ user_ids: [], jersey_no: '', position: '中场' })
-// 初审或复核退回后，允许复用原申请重新提交（后端有则更新、无则新增）
-const canResubmit = computed(() => quals.value.some(q =>
-  Number(q.review_status) === 2 || Number(q.school_review_status) === 2))
 const stTxt = v => ({0:'待审',1:'通过',2:'退回'})[v] || '待审'
 const stTag = v => ({0:'warning',1:'success',2:'danger'})[v] || 'warning'
 
@@ -201,16 +194,16 @@ const rosterLocked = computed(() => {
 })
 
 async function loadMeta() {
-  // 赛季与赛事动态加载：只显示进行中赛季、正常状态赛事
+  // 赛季动态加载；赛事只取「已发布」的（学校端配置页才看得到草稿）
   const [sd, ed] = await Promise.all([
     request.get('/data/d08_season', { params: { size: 200 } }),
-    request.get('/data/d10_event', { params: { size: 200 } })
+    request.get('/m03/published-events')
   ])
   seasons.value = (sd?.rows || []).filter(s => Number(s.status) === 1)
   if (!seasons.value.length) seasons.value = sd?.rows || []
-  events.value = (ed?.rows || []).filter(e => Number(e.status) === 1)
-  if (!events.value.length) events.value = ed?.rows || []
-  if (!applyForm.season_id && seasons.value.length) applyForm.season_id = seasons.value[0].id
+  events.value = Array.isArray(ed) ? ed : (ed?.rows || [])
+  // 教练端队伍锁定为本队（scope_id），不显示其它队伍下拉
+  if (is('COACH') && auth.user?.scope_id) teamId.value = Number(auth.user.scope_id)
   if (!eventId.value && events.value.length) {
     eventId.value = events.value[0].id
     seasonId.value = events.value[0].season_id
@@ -278,16 +271,36 @@ async function approve(row, status) {
   await request.post('/m03/registration/approve', { id: row.id, status })
   ElMessage.success('审批完成'); loadAll()
 }
+async function openApply() {
+  if (!eventId.value) { ElMessage.warning('请先选择已发布的赛事'); return }
+  applySelected.value = []
+  await loadPlayers()
+  // 标记已通过/待审的球员不可勾选（qual_status 含「资格已通过」或「资格待审」）
+  applyCandidates.value = (players.value || []).map(p => ({
+    ...p,
+    qual_passed: /资格已通过|资格待审/.test(p.qual_status || '')
+  }))
+  applyDlg.value = true
+}
 async function doApply() {
-  await applyRef.value.validate(async ok => {
-    if (!ok) return
-    const r = await request.post('/m03/qualification/apply', {
-      ...applyForm, event_id: eventId.value,
-      physical_ok: applyForm.physical_ok,
-      insurance_ok: applyForm.insurance_ok
-    })
-    ElMessage.success(r?.tip || '申请已提交'); applyDlg.value = false; loadAll()
-  })
+  if (!applySelected.value.length) { ElMessage.warning('请至少勾选一名球员'); return }
+  let ok = 0
+  const failed = []
+  for (const p of applySelected.value) {
+    try {
+      await request.post('/m03/qualification/apply', {
+        user_id: p.id, team_id: teamId.value, event_id: eventId.value,
+        physical_ok: 1, insurance_ok: 1
+      })
+      ok++
+    } catch (e) {
+      failed.push(`${p.user_name || ('#' + p.id)}：${e?.msg || e?.message || '提交失败'}`)
+    }
+  }
+  applyDlg.value = false
+  if (!failed.length) ElMessage.success(`已为 ${ok} 名球员提交资格申请`)
+  else ElMessage.warning(`成功 ${ok} 名，失败 ${failed.length} 名：${failed.slice(0, 2).join('；')}`)
+  await loadAll()
 }
 async function doAdd() {
   if (registrationClosed.value) { ElMessage.warning('报名已截止，不能再添加球员'); return }

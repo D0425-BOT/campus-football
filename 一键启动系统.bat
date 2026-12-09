@@ -75,6 +75,22 @@ if exist "%CD%\db\migrations\V6__closure_fixes.sql" (
   )
   echo       业务闭环结构已检查（违纪案件结案字段）
 )
+if exist "%CD%\db\migrations\V7__event_publish.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V7__event_publish.sql" >"%TEMP%\cf_v7_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 赛事发布字段升级失败，详情见 %TEMP%\cf_v7_migrate.log
+    goto ERR_DB
+  )
+  echo       赛事发布结构已检查（草稿/已发布）
+)
+if exist "%CD%\db\migrations\V8__coach_registration_menu.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V8__coach_registration_menu.sql" >"%TEMP%\cf_v8_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 报名菜单移交失败，详情见 %TEMP%\cf_v8_migrate.log
+    goto ERR_DB
+  )
+  echo       报名菜单已检查（主教练代报名）
+)
 
 echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1

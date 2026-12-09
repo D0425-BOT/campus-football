@@ -6,6 +6,7 @@ import com.campus.football.mapper.CrudMapper;
 import com.campus.football.mapper.FlowMapper;
 import com.campus.football.util.AuthContext;
 import com.campus.football.util.NoGen;
+import com.campus.football.util.Perm;
 import com.campus.football.util.TimeUtil;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -137,14 +138,21 @@ public class RegistrationService {
      * 避免用户选到无效账号或撞「同一赛季只能代表一支队伍」的校验。
      */
     public List<Map<String, Object>> eligiblePlayers(long eventId) {
-        if (!AuthContext.is("SCHOOL", "COLLEGE"))
+        if (!AuthContext.is("SCHOOL", "COLLEGE", "COACH"))
             throw new BizException(403, "无权查看可选球员列表");
+        // 教练代报名：按本人执教队伍的所属学院取学生（不是教练自己的 org_id 口径，二者通常一致）
         long scope = AuthContext.collegeScope();
+        if (AuthContext.is("COACH")) {
+            long team = myCoachTeam();
+            Long tc = team > 0 ? biz.collegeIdOfTeam(team) : null;
+            if (tc == null) throw new BizException("当前教练账号没有绑定有效执教队伍，无法查看可选球员");
+            scope = tc.longValue();
+        }
         long seasonId = seasonOfEvent(eventId, 1);
 
         Map<String, Object> cond = new LinkedHashMap<>();
         cond.put("default_role", 5);                  // 5 = 学生球员
-        if (scope > 0) cond.put("org_id", scope);     // 学院端只看本院
+        if (scope > 0) cond.put("org_id", scope);     // 学院/教练只看本学院学生
         List<Map<String, Object>> accounts = crud.list("d01_account", cond, null,
                 Collections.emptyList(), "id", 500, 0);
 
@@ -194,14 +202,30 @@ public class RegistrationService {
         return res;
     }
 
-    /** 学院端只能操作本院队伍（collegeScope=0 表示学校端，跳过） */
+    /**
+     * 数据范围校验：学校端全量；教练端只能操作本人执教队伍；学院端只能操作本院队伍。
+     * 教练代报名后，team_id 一律以登录教练绑定的队伍为准（teamScope），不信任前端传值。
+     */
     private void assertMyTeam(long teamId) {
+        if (AuthContext.is("SCHOOL")) return;
+        if (AuthContext.is("COACH")) {
+            long mine = AuthContext.teamScope();
+            if (mine <= 0) throw new BizException("操作被拦下：当前教练账号没有绑定执教队伍");
+            if (mine != teamId)
+                throw new BizException("操作被拦下：只能办理本人执教的队伍（#" + mine + "），不能代其他队伍报名");
+            return;
+        }
         long scope = AuthContext.collegeScope();
         if (scope == 0) return;
         Long owner = biz.collegeIdOfTeam(teamId);
         if (owner == null) throw new BizException("操作被拦下：队伍 #" + teamId + " 不存在");
         if (owner.longValue() != scope)
             throw new BizException("操作被拦下：队伍 #" + teamId + " 属于其他学院，学院端只能办理本院队伍");
+    }
+
+    /** 当前教练绑定的队伍；非教练返回 0 */
+    private long myCoachTeam() {
+        return AuthContext.is("COACH") ? AuthContext.teamScope() : 0L;
     }
 
     /** 学生提交参赛资格申请 */
@@ -218,12 +242,27 @@ public class RegistrationService {
             long s = lng(body.get("season_id"), 0);
             seasonId = s > 0 ? s : currentSeasonId();
         }
-        long userId = AuthContext.userId() == null ? lng(body.get("user_id"), 5) : AuthContext.userId();
+        long userId;
+        if (AuthContext.is("COACH")) {
+            // 教练代报名：必须明确指定要代办的学生，且该学生属于本人执教队伍所属学院。
+            // 教练本人账号不作为申请人——避免把自己（教练角色）写成参赛球员。
+            userId = lng(body.get("user_id"), 0);
+            if (userId <= 0) throw new BizException("代报名被拦下：请选择要代办资格申请的学生");
+            long teamId = lng(body.get("team_id"), myCoachTeam());
+            assertMyTeam(teamId > 0 ? teamId : myCoachTeam());
+            Long teamCollege = biz.collegeIdOfTeam(teamId > 0 ? teamId : myCoachTeam());
+            Long userCollege = biz.collegeIdOfUser(userId);
+            if (teamCollege == null || userCollege == null || teamCollege.longValue() != userCollege.longValue())
+                throw new BizException("代报名被拦下：该学生不属于你执教队伍所在学院，不能代办资格申请");
+        } else {
+            userId = AuthContext.userId() == null ? lng(body.get("user_id"), 5) : AuthContext.userId();
+        }
         // 所属学院一律以「账号表真实归属」为准，绝不接受前端传入的 college_id。
         // 早期演示数据把 college_id 按 1..8 顺序写，学生账号却全部属于信息学院，
         // 于是「信息队球员02」的申请被显示成「经济管理学院」；退回后重新提交时
         // 旧实现复用原记录又不改 college_id，错误学院被永久固化。
-        Long org = AuthContext.orgId();
+        // 教练代报名时 org 必须取被代办学生账号的真实归属，不能用教练本人的 org_id
+        Long org = AuthContext.is("COACH") ? null : AuthContext.orgId();
         if (org == null) {
             try {
                 Map<String, Object> acct = crud.get("d01_account", userId);
@@ -508,6 +547,114 @@ public class RegistrationService {
         if (deadline != null && LocalDateTime.now().isAfter(deadline))
             throw new BizException("报名已被拦下：该赛事报名已于 "
                     + TimeUtil.toDbString(deadline) + " 截止，不能再调整名单或报送");
+    }
+
+    /* ==================== 赛事发布（学校端开放报名） ==================== */
+
+    /** 找某学院的教练账号：优先名字含「主教练」，退化到该学院第一个启用的教练 */
+    private long findCollegeCoach(long collegeId) {
+        Map<String, Object> cond = new LinkedHashMap<>();
+        cond.put("default_role", 4);
+        cond.put("org_id", collegeId);
+        cond.put("account_status", 1);
+        List<Map<String, Object>> coaches = crud.list("d01_account", cond, null,
+                Collections.emptyList(), "id", 100, 0);
+        for (Map<String, Object> c : coaches) {
+            String name = String.valueOf(c.getOrDefault("user_name", ""));
+            if (name.contains("主教练")) return lng(c.get("id"), 0);
+        }
+        return coaches.isEmpty() ? 0 : lng(coaches.get(0).get("id"), 0);
+    }
+
+    /**
+     * 发布赛事：把 draft 改成已发布，并给该赛季每支队伍的主教练生成报名待办 + 站内消息。
+     * 幂等：重复发布不重复发待办/消息（以 biz_type=7、biz_id=eventId 去重）。
+     */
+    @Transactional
+    public Map<String, Object> publishEvent(long eventId) {
+        Perm.require("event.publish");
+        Map<String, Object> ev = crud.get("d10_event", eventId);
+        if (ev == null) throw new BizException("发布被拦下：赛事 #" + eventId + " 不存在");
+        long seasonId = lng(ev.get("season_id"), 0);
+        if (seasonId <= 0) throw new BizException("发布被拦下：该赛事没有绑定赛季");
+        if (intOf(ev.get("status"), 0) != 1)
+            throw new BizException("发布被拦下：赛事不是正常状态（赛季可能已结束），不能开放报名");
+
+        int published = intOf(ev.get("publish_status"), 0);
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("publish_status", 1);
+        Map<String, Object> res = crud.update("d10_event", eventId, patch);
+
+        // 幂等去重：已发过报名待办的教练不再重复发送
+        Set<Long> notified = new HashSet<>();
+        Map<String, Object> todoCond = new LinkedHashMap<>();
+        todoCond.put("biz_type", 7);
+        todoCond.put("biz_id", eventId);
+        for (Map<String, Object> t : crud.list("d38_todo", todoCond, null,
+                Collections.emptyList(), "id", 500, 0))
+            notified.add(lng(t.get("receiver_id"), 0));
+
+        // 通知对象：该赛季所有参赛学院的教练。优先按 d05_team.coach_id（真实绑定的主教练），
+        // 演示数据里多数队伍 coach_id 为空，此时按学院账号找主教练（user_name 含「主教练」），
+        // 再退化到该学院第一个启用教练账号。保证每个参赛学院都能收到报名通知。
+        Map<String, Object> teamCond = new LinkedHashMap<>();
+        teamCond.put("season_id", seasonId);
+        List<Map<String, Object>> teams = crud.list("d05_team", teamCond, null,
+                Collections.emptyList(), "id", 500, 0);
+        Map<Long, Long> collegeCoach = new LinkedHashMap<>();
+        Map<Long, String> collegeTeam = new LinkedHashMap<>();
+        for (Map<String, Object> t : teams) {
+            long collegeId = lng(t.get("college_id"), 0);
+            if (collegeId <= 0) continue;
+            collegeTeam.putIfAbsent(collegeId, String.valueOf(t.getOrDefault("team_name", "本队")));
+            long coachId = lng(t.get("coach_id"), 0);
+            if (coachId > 0) collegeCoach.putIfAbsent(collegeId, coachId);
+            else collegeCoach.putIfAbsent(collegeId, findCollegeCoach(collegeId));
+        }
+        int sent = 0;
+        String eventName = String.valueOf(ev.getOrDefault("event_name", "赛事"));
+        for (Map.Entry<Long, Long> e : collegeCoach.entrySet()) {
+            long collegeId = e.getKey(), coachId = e.getValue();
+            if (coachId <= 0 || notified.contains(coachId)) continue;
+            String teamName = collegeTeam.getOrDefault(collegeId, "本队");
+            try {
+                Map<String, Object> todo = new LinkedHashMap<>();
+                todo.put("todo_no", NoGen.of("T"));
+                todo.put("receiver_id", coachId);
+                todo.put("biz_type", 7);
+                todo.put("biz_id", eventId);
+                todo.put("todo_status", 0);
+                todo.put("due_time", ev.get("reg_deadline"));
+                crud.create("d38_todo", todo);
+
+                Map<String, Object> msg = new LinkedHashMap<>();
+                msg.put("msg_no", NoGen.of("M"));
+                msg.put("sender_id", AuthContext.userId());
+                msg.put("receiver_id", coachId);
+                msg.put("msg_type", 1);
+                msg.put("title", "赛事开放报名：" + eventName);
+                msg.put("content", "「" + eventName + "」已开放报名，请为你学院的队伍（" + teamName
+                        + "）办理球员资格申请与名单报送。报名截止："
+                        + TimeUtil.toDbString(TimeUtil.toLocalDateTime(ev.get("reg_deadline"))));
+                msg.put("read_status", 0);
+                msg.put("send_time", LocalDateTime.now());
+                crud.create("d37_message", msg);
+                sent++;
+            } catch (Exception ignored) { /* 单条通知失败不影响发布本身 */ }
+        }
+        res.put("tip", published == 1
+                ? "赛事已是发布状态，本次补发 " + sent + " 条报名通知"
+                : "赛事已发布，已通知 " + sent + " 支队伍的主教练开始报名");
+        res.put("notified", sent);
+        return res;
+    }
+
+    /** 学院端报名页只显示已发布赛事：在通用查询之外再做一道业务过滤 */
+    public List<Map<String, Object>> publishedEvents() {
+        Map<String, Object> cond = new LinkedHashMap<>();
+        cond.put("publish_status", 1);
+        cond.put("status", 1);
+        return crud.list("d10_event", cond, null, Collections.emptyList(), "id", 500, 0);
     }
 
     static long lng(Object o, long def) { try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return def; } }

@@ -232,6 +232,7 @@ CREATE TABLE IF NOT EXISTS `d10_event` (
   `event_name` VARCHAR(64) NULL COMMENT '赛事名称',
   `event_type` TINYINT NULL COMMENT '赛制类型',
   `status` TINYINT NULL COMMENT '赛事状态',
+  `publish_status` TINYINT NOT NULL DEFAULT 0 COMMENT '【补充】赛事发布状态：0草稿未发布，1已发布（学院端仅可见已发布赛事）',
   `create_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `update_time` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间（自动刷新）',
   `reg_deadline` DATETIME NULL COMMENT '【补充】报名截止时刻（含该时刻）；NULL=不限制，学校端在赛事配置中维护',
@@ -1053,9 +1054,9 @@ INSERT IGNORE INTO `d09_rule`
   2, 1, 1, 'EVENT', 11, 20, 48, 48, 48, NULL, 'v2', '2026-11-14 00:00:00');
 
 -- 赛事（D10）
-INSERT IGNORE INTO `d10_event` (`id`, `event_no`, `season_id`, `event_name`, `event_type`, `status`, `reg_deadline`) VALUES
- (1, 'EVT2026A', 1, '2026 春季十一人制联赛', 1, 1, DATE_ADD(NOW(), INTERVAL 30 DAY)),
- (2, 'EVT2026B', 1, '2026 春季五人制杯赛', 2, 1, DATE_ADD(NOW(), INTERVAL 30 DAY));
+INSERT IGNORE INTO `d10_event` (`id`, `event_no`, `season_id`, `event_name`, `event_type`, `status`, `publish_status`, `reg_deadline`) VALUES
+ (1, 'EVT2026A', 1, '2026 春季十一人制联赛', 1, 1, 1, DATE_ADD(NOW(), INTERVAL 30 DAY)),
+ (2, 'EVT2026B', 1, '2026 春季五人制杯赛', 2, 1, 1, DATE_ADD(NOW(), INTERVAL 30 DAY));
 
 -- 五端测试账号（D1）
 INSERT IGNORE INTO `d01_account`

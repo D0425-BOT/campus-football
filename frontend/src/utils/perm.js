@@ -11,12 +11,13 @@ const ROLE_NAMES = {
 
 /** 操作 -> [操作名称, 归属端] */
 export const ACTIONS = {
-  'qual.apply':         ['提交参赛资格申请', 'STUDENT'],
+  'qual.apply':         ['主教练代球员提交资格申请', 'COACH'],
   'qual.collegeReview': ['学院资格初审',     'COLLEGE'],
   'qual.schoolReview':  ['学校资格复核',     'SCHOOL'],
-  'roster.add':         ['添加名单球员',     'COLLEGE'],
-  'reg.submit':         ['报送参赛名单',     'COLLEGE'],
+  'roster.add':         ['主教练添加名单球员', 'COACH'],
+  'reg.submit':         ['主教练报送参赛名单', 'COACH'],
   'reg.approve':        ['参赛名单审批',     'SCHOOL'],
+  'event.publish':      ['发布赛事开放报名', 'SCHOOL'],
   'sch.validate':       ['编排三约束校验',   'SCHOOL'],
   'sch.draw':           ['抽签编排',         'SCHOOL'],
   'sch.publish':        ['发布赛程',         'SCHOOL'],

@@ -35,13 +35,16 @@ public final class Perm {
     }
 
     static {
-        // 报名与资格审核：学生申请 → 学院初审 → 学校复核 → 学院报送名单 → 学校审批
-        put("qual.apply",          "提交参赛资格申请", "STUDENT");
+        // 报名与资格审核：主教练代本队球员报名申请 → 学院初审 → 学校复核 → 主教练报送名单 → 学校审批
+        put("qual.apply",          "主教练代球员提交资格申请", "COACH");
         put("qual.collegeReview",  "学院资格初审",     "COLLEGE");
         put("qual.schoolReview",   "学校资格复核",     "SCHOOL");
-        put("roster.add",          "添加名单球员",     "COLLEGE");
-        put("reg.submit",          "报送参赛名单",     "COLLEGE");
+        put("roster.add",          "主教练添加名单球员", "COACH");
+        put("reg.submit",          "主教练报送参赛名单", "COACH");
         put("reg.approve",         "参赛名单审批",     "SCHOOL");
+
+        // 赛事发布与报名
+        put("event.publish",       "发布赛事开放报名", "SCHOOL");
 
         // 编排与赛程发布
         put("sch.validate",        "编排三约束校验",   "SCHOOL");

@@ -64,10 +64,10 @@ public class AuthService {
                 "M00_HOME", "M05_REFEREE", "M10_QUERY", "M11_DASHBOARD",
                 "M12_NOTICE", "M17_MESSAGE", "M09_MY"));
         ROLE_MENU_ORDER.put("COACH", Arrays.asList(
-                "M00_HOME", "M08_TRAINING", "M10_QUERY", "M11_DASHBOARD",
+                "M00_HOME", "M03_REGISTER", "M08_TRAINING", "M10_QUERY", "M11_DASHBOARD",
                 "M12_NOTICE", "M17_MESSAGE", "M09_MY"));
         ROLE_MENU_ORDER.put("STUDENT", Arrays.asList(
-                "M00_HOME", "M03_REGISTER", "M15_STU_ATTEND", "M07_DISCIPLINE",
+                "M00_HOME", "M15_STU_ATTEND", "M07_DISCIPLINE",
                 "M10_QUERY", "M11_DASHBOARD", "M12_NOTICE", "M17_MESSAGE", "M09_MY"));
     }
 

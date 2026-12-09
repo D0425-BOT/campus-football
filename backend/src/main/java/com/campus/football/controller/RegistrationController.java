@@ -13,6 +13,16 @@ public class RegistrationController {
     private final RegistrationService service;
     public RegistrationController(RegistrationService service) { this.service = service; }
 
+    /** 报名页赛事下拉：只返回已发布赛事（学校端配置页仍走通用 data 接口看全部） */
+    @GetMapping("/published-events")
+    public Result<?> publishedEvents() { return Result.ok(service.publishedEvents()); }
+
+    /** 学校端发布赛事：开放报名并给各队主教练发待办+消息 */
+    @PostMapping("/event/publish")
+    public Result<?> publishEvent(@RequestBody Map<String, Object> body) {
+        return Result.ok(service.publishEvent(num(body.get("event_id"))));
+    }
+
     @GetMapping("/qualifications")
     public Result<?> qualifications() { return Result.ok(service.qualifications()); }
 

@@ -105,6 +105,10 @@ const props = defineProps({
   columns: { type: Array, required: true },
   fields: { type: Array, required: true },
   title: String, desc: String, filters: { type: Object, default: () => ({}) },
+  // 业务专用下拉：如教练端阵容的球员只取本队报名名单，优先级高于自动外键下拉
+  fieldOptions: { type: Object, default: () => ({}) },
+  // 新增表单的字段默认值（如阵容默认填当前比赛 / 本队），只在新增时生效
+  formDefaults: { type: Object, default: () => ({}) },
   // 只读模式：即使本端按权限表可写，也隐藏新增 / 编辑 / 删除（如教练端出勤页由系统汇总生成）
   readonly: { type: Boolean, default: false }
 })
@@ -164,6 +168,8 @@ const cols = computed(() => props.columns.filter(c => c.prop !== 'id').map(c => 
 
 /** 表单字段：码值与外键改成下拉，不再让用户填数字 */
 const formFields = computed(() => props.fields.map(f => {
+  const custom = props.fieldOptions && props.fieldOptions[f.prop]
+  if (custom) return { ...f, type: undefined, options: custom }
   if (f.options) return f
   const opts = optionsOf(props.table, f.prop, refNames)
   return opts && opts.length ? { ...f, type: undefined, options: opts } : f
@@ -189,6 +195,8 @@ async function load(p = page.value) {
 function blank() {
   Object.keys(form).forEach(k => delete form[k])
   formFields.value.forEach(f => { form[f.prop] = f.default ?? '' })
+  // 新增时按外部指定覆盖默认值（如阵容的 match_id / team_id 固定为本队本场），编辑时不覆盖
+  if (!editing.value && props.formDefaults) Object.assign(form, props.formDefaults)
 }
 async function openCreate() { editing.value = false; editId.value = null; await loadRefs(); blank(); dialog.value = true }
 async function openEdit(row) {

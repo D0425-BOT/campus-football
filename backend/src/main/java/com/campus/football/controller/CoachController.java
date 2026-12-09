@@ -25,6 +25,10 @@ public class CoachController {
         return Result.ok(service.recalcAttendance(str(body.get("month"))));
     }
 
+    /** 阵容球员下拉：只返回本队在该场赛事报名名单里的球员 */
+    @GetMapping("/lineup-players")
+    public Result<?> lineupPlayers(@RequestParam long matchId) { return Result.ok(service.lineupPlayers(matchId)); }
+
     /** 提交出场阵容：11–20 人、首发不超过 11、必须来自报名名单且无人停赛 */
     @PostMapping("/lineup/submit")
     public Result<?> submitLineup(@RequestBody Map<String, Object> body) {

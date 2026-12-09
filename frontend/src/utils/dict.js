@@ -55,6 +55,7 @@ const ACCOUNT_ROLE_BY_FIELD = {
   'd28_training_plan.coach_id': 4,
   'd13_roster.player_id': 5,
   'd13_roster.captain_id': 5,
+  'd32_lineup.user_id': 5,       // 出场阵容只能选学生球员，不能出现管理员 / 裁判 / 教练
   'd11_qualification.user_id': 5,
   'd24_appeal.applicant_id': 5,
   'd02_user_role.user_id': null   // 角色授权表要能看到全部账号

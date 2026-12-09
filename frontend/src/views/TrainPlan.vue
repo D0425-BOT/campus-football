@@ -14,7 +14,8 @@
           <el-button type="primary" :disabled="!lineupMatch" @click="submitLineup">提交阵容</el-button>
           <el-button :disabled="!lineupMatch" @click="withdrawLineup">撤回提交</el-button>
         </div>
-        <CrudTable v-bind="S.d32_lineup" table="d32_lineup" :filters="lineupFilter" />
+        <CrudTable v-bind="S.d32_lineup" table="d32_lineup" :filters="lineupFilter"
+                   :field-options="lineupFieldOptions" :form-defaults="lineupFormDefaults" />
       </el-tab-pane>
 
       <el-tab-pane label="请假审批" name="leave" lazy>
@@ -52,7 +53,7 @@
 </div>
 </template>
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import CrudTable from '../components/CrudTable.vue'
 import { TABLE_SCHEMAS as S } from '../utils/schemas'
@@ -65,11 +66,28 @@ const tab = ref('plan')
 const month = ref(new Date().toISOString().slice(0, 7))
 const myTeamId = computed(() => Number(auth.user?.scope_id ?? 1))
 const teamFilter = computed(() => is('COACH') ? { team_id: myTeamId.value } : {})
-const leaves = ref([]), myMatches = ref([]), lineupMatch = ref(null)
+const leaves = ref([]), myMatches = ref([]), lineupMatch = ref(null), lineupPlayers = ref([])
 const attTable = ref()
 const lineupFilter = computed(() => lineupMatch.value
   ? { team_id: myTeamId.value, match_id: lineupMatch.value }
   : teamFilter.value)
+// 阵容录入：队伍只本队、场次只本队比赛、球员只报名名单——三处下拉都收紧，不让教练看到别队数据
+const myTeamName = computed(() => {
+  const m = myMatches.value.find(x => Number(x.home_team_id) === myTeamId.value || Number(x.away_team_id) === myTeamId.value)
+  return m ? (Number(m.home_team_id) === myTeamId.value ? m.home_name : m.away_name) : ('本队#' + myTeamId.value)
+})
+// 阵容球员只从本队报名名单里选，不显示学校管理员 / 裁判 / 教练等账号
+const lineupOptions = computed(() => lineupPlayers.value.map(p => ({
+  value: Number(p.id),
+  label: `${p.user_name || ('球员#' + p.id)}（${p.account_no || '-'}）· ${p.jersey_no ?? '-'}号 ${p.position || ''}${p.suspended ? '（停赛）' : ''}`
+})))
+const lineupFieldOptions = computed(() => ({
+  team_id: [{ value: myTeamId.value, label: myTeamName.value }],
+  match_id: myMatches.value.map(m => ({ value: m.id, label: `${m.match_no} ${m.home_name || ''} vs ${m.away_name || ''}` })),
+  user_id: lineupOptions.value
+}))
+// 新增阵容时默认就是当前选中的本队比赛 + 本队，教练不用也不能改到别队
+const lineupFormDefaults = computed(() => ({ match_id: lineupMatch.value, team_id: myTeamId.value }))
 
 async function loadLeaves() {
   if (!is('COACH') || !can('leave.approve')) return
@@ -91,6 +109,15 @@ async function loadMatches() {
   myMatches.value = all.filter(m => Number(m.home_team_id) === myTeamId.value || Number(m.away_team_id) === myTeamId.value)
   if (!lineupMatch.value && myMatches.value.length) lineupMatch.value = myMatches.value[0].id
 }
+async function loadLineupPlayers() {
+  if (!is('COACH') || !lineupMatch.value) { lineupPlayers.value = []; return }
+  try {
+    lineupPlayers.value = await request.get('/m08/lineup-players', {
+      params: { matchId: lineupMatch.value }, silent: true
+    }) || []
+  } catch (e) { lineupPlayers.value = [] }
+}
+watch(lineupMatch, loadLineupPlayers)
 async function submitLineup() {
   const r = await request.post('/m08/lineup/submit', { match_id: lineupMatch.value })
   ElMessage.success(r?.tip || '阵容已提交')
@@ -99,5 +126,5 @@ async function withdrawLineup() {
   const r = await request.post('/m08/lineup/withdraw', { match_id: lineupMatch.value })
   ElMessage.success(r?.tip || '已撤回提交')
 }
-onMounted(() => { loadLeaves(); loadMatches() })
+onMounted(() => { loadLeaves(); loadMatches(); loadLineupPlayers() })
 </script>

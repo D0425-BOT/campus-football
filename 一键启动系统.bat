@@ -80,13 +80,14 @@ echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1
 echo       演示数据就绪
 
-echo [5/7] 编译后端（首次需要 1-2 分钟，之后跳过）...
-if not exist "%JAR%" (
-  pushd "%BACKEND%"
-  call "%MVN_CMD%" -q -B clean package -DskipTests
-  popd
-)
+echo [5/7] 编译后端（clean package，首次 1-2 分钟，之后约 10 秒）...
+echo       提示：若上次启动的后端窗口没关，会锁住 Jar 导致打包失败，请先双击「停止系统.bat」。
+pushd "%BACKEND%"
+call "%MVN_CMD%" -q -B clean package -DskipTests
+popd
+if errorlevel 1 goto ERR_BUILD
 if not exist "%JAR%" goto ERR_BUILD
+for %%F in ("%JAR%") do if %%~zF LSS 1000000 goto ERR_BADJAR
 echo       后端 Jar 就绪
 
 echo [6/7] 检查前端依赖 ...
@@ -163,7 +164,16 @@ echo              3) 已执行建库脚本 db\schema.sql
 goto FAIL
 :ERR_BUILD
 echo.
-echo [错误] 后端编译失败，请看上方 Maven 输出的红色报错。
+echo [错误] 后端打包失败。最常见原因：上次启动的后端窗口还开着、锁住了 Jar 文件。
+echo        处理：1) 双击「停止系统.bat」或关掉「后端 SpringBoot」黑窗口；
+echo              2) 在 backend 目录手动执行：mvn clean package -DskipTests
+echo              3) 成功后重新双击本脚本。其它报错请看上方 Maven 红色输出。
+goto FAIL
+:ERR_BADJAR
+echo.
+echo [错误] 后端 Jar 不完整（%JAR% 小于 1MB，缺少主清单属性）。
+echo        请在 backend 目录手动执行：mvn clean package -DskipTests
+echo        执行完再双击本脚本。
 goto FAIL
 :ERR_TIMEOUT
 echo.

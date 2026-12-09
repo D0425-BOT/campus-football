@@ -225,6 +225,29 @@ public class CrudService {
         return clean;
     }
 
+    /**
+     * 教练用通用表格录阵容草稿时，场次必须属于本队参赛的比赛。
+     * team_id 已由 ScopeGuard.forceCreate 强制为本队，这里补上 match_id 的归属校验，
+     * 防止把本队球员挂到别的队的比赛上（前端下拉只能选本队比赛，后端同样要拦）。
+     */
+    private void assertLineupMatchScope(Map<String, Object> row) {
+        if (!AuthContext.is("COACH")) return;
+        Long team = AuthContext.teamScope();
+        if (team == null || team <= 0)
+            throw new BizException("当前账号没有绑定教练队伍，无法维护出场阵容");
+        Object mv = row.get("match_id");
+        if (mv == null) throw new BizException("请选择本队的比赛场次");
+        long matchId = (mv instanceof Number) ? ((Number) mv).longValue()
+                : Long.parseLong(String.valueOf(mv).trim());
+        Map<String, Object> match = mapper.get("d15_schedule", matchId);
+        if (match == null) throw new BizException("所选比赛场次不存在，请重新选择");
+        Object h = match.get("home_team_id"), a = match.get("away_team_id");
+        long home = (h instanceof Number) ? ((Number) h).longValue() : 0;
+        long away = (a instanceof Number) ? ((Number) a).longValue() : 0;
+        if (home != team && away != team)
+            throw new BizException("越权操作被拦下：这场比赛没有你的队伍参加，只能给本队比赛录阵容");
+    }
+
     @Transactional
     public Map<String, Object> create(String table, Map<String, Object> data) {
         // 教练端强制本队；学院端建队强制本院（四端改进第 1 / 13 条）
@@ -232,7 +255,10 @@ public class CrudService {
         Map<String, Object> clean = cleanData(table, data, true);
         if (clean.isEmpty()) throw new BizException("请至少填写一项内容再保存");
         // 阵容走通用表格只能存草稿；正式提交必须走 /api/m08/lineup/submit 做名单与停赛校验
-        if ("d32_lineup".equals(table)) clean.put("lineup_status", 0);
+        if ("d32_lineup".equals(table)) {
+            clean.put("lineup_status", 0);
+            assertLineupMatchScope(clean);
+        }
         // 请假提交走业务接口，审批人不能由前端指定
         if ("d30_leave".equals(table)) {
             clean.put("approve_status", 0);
@@ -264,6 +290,11 @@ public class CrudService {
         if (clean.isEmpty()) throw new BizException("没有可更新的字段");
         if ("d32_lineup".equals(table) && clean.containsKey("lineup_status"))
             throw new BizException("阵容提交被拦下：请先保存草稿，再到「出场阵容」页点提交并等待校验");
+        // 改阵容草稿时同样不能把本队球员改挂到别的队比赛上
+        if ("d32_lineup".equals(table) && clean.containsKey("match_id")) {
+            Map<String, Object> probe = new LinkedHashMap<>(clean);
+            assertLineupMatchScope(probe);
+        }
         if ("d30_leave".equals(table) && AuthContext.is("STUDENT")) {
             clean.remove("approver_id");
             clean.remove("approve_status");

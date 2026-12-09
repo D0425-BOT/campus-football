@@ -168,6 +168,43 @@ public class CoachService {
 
     /* ============ 出场阵容提交 / 撤回（第 2 条） ============ */
 
+    /**
+     * 阵容录入的球员下拉：只返回本队在该赛事报名名单里的球员。
+     * 账号表通用读接口只有学校端可用，这里走业务层按报名名单取数，避免教练看到别的账号。
+     */
+    public List<Map<String, Object>> lineupPlayers(long matchId) {
+        Perm.require("lineup.submit");
+        long team = myTeam();
+        Map<String, Object> m = crud.get("d15_schedule", matchId);
+        if (num(m.get("home_team_id")) != team && num(m.get("away_team_id")) != team)
+            throw new BizException("本队不是这场比赛的参赛方，不能查看本场阵容球员");
+        long eventId = num(m.get("event_id"));
+
+        Set<Long> suspended = new HashSet<>();
+        for (int st : new int[]{0, 2}) { // 0 未执行、2 执行中，均尚未核销
+            Map<String, Object> cond = new LinkedHashMap<>();
+            cond.put("event_id", eventId);
+            cond.put("exec_status", st);
+            for (Map<String, Object> s : crud.list("d20_suspension", cond, null,
+                    Collections.emptyList(), "id", 500, 0)) suspended.add(num(s.get("player_id")));
+        }
+
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (Map<String, Object> r : biz.rosterDetail(team, eventId)) {
+            long uid = num(r.get("user_id"));
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("id", uid);
+            row.put("user_id", uid);
+            row.put("user_name", r.get("player_name") == null ? ("球员 #" + uid) : r.get("player_name"));
+            row.put("account_no", r.get("account_no"));
+            row.put("jersey_no", r.get("jersey_no"));
+            row.put("position", r.get("position"));
+            row.put("suspended", suspended.contains(uid) ? 1 : 0);
+            out.add(row);
+        }
+        return out;
+    }
+
     /** 阵容只有通过本接口提交（lineup_status=1）才会被裁判赛前核对读取 */
     @Transactional
     public Map<String, Object> submitLineup(long matchId) {

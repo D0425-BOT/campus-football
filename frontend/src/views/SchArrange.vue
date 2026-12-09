@@ -3,9 +3,13 @@
   <div class="card">
     <h3>抽签编排 → 赛程发布 → 裁判指派</h3>
     <div class="toolbar">
-      <el-select v-model="eventId" style="width:260px" placeholder="选择赛事" @change="onEventChange">
-        <el-option v-for="e in events" :key="e.id" :label="e.event_name" :value="e.id" />
+      <el-select v-model="eventId" style="width:290px" placeholder="选择赛事" @change="onEventChange">
+        <el-option v-for="e in events" :key="e.id"
+                   :label="e.event_name + (Number(e.publish_status) !== 1 ? '（草稿·未发布）' : '')" :value="e.id" />
       </el-select>
+      <el-button v-if="can('event.publish')" type="warning" :disabled="!eventDraft" @click="publishEvent">
+        {{ eventDraft ? '发布赛事（开放报名）' : '赛事已开放报名' }}
+      </el-button>
       <el-date-picker v-model="startDate" type="date" value-format="YYYY-MM-DD" placeholder="起始日期" style="width:170px"/>
       <el-button v-if="can('sch.draw')" type="primary" @click="draw">一键抽签编排</el-button>
       <el-button v-if="can('sch.publish')" type="success" :disabled="!draftCount" @click="publish">发布赛程（校验冲突）</el-button>
@@ -240,6 +244,11 @@ const pendingOnly = computed(() => pendingRows.value.filter(r => r.pending))
 const pendingSelection = computed(() => filteredPending.value.filter(r => r.pending))
 function onSelectionChange(rows) { selectedMatches.value = rows || [] }
 const draftCount = computed(() => rows.value.filter(r => !r.publish_status).length)
+// 当前选中赛事是否仍是草稿（未开放报名）——草稿才能点「发布赛事」
+const eventDraft = computed(() => {
+  const cur = events.value.find(e => e.id === eventId.value)
+  return cur ? Number(cur.publish_status) !== 1 : false
+})
 
 async function loadEvents() {
   const d = await request.get('/data/d10_event', { params: { size: 200 } })
@@ -303,6 +312,16 @@ async function draw() {
 async function publish() {
   const r = await request.post('/m04/publish', { event_id: eventId.value })
   ElMessage.success(r.msg); load()
+}
+/** 发布赛事：草稿 → 开放报名，自动给各院主教练发待办+消息 */
+async function publishEvent() {
+  const cur = events.value.find(e => e.id === eventId.value)
+  try {
+    await ElMessageBox.confirm(`确认发布「${cur?.event_name || '该赛事'}」？发布后将开放报名，并通知各院主教练。`, '发布赛事', { type: 'warning' })
+  } catch { return }
+  const r = await request.post('/m03/event/publish', { event_id: eventId.value })
+  ElMessage.success(r?.tip || '赛事已发布，已开放报名')
+  await loadEvents() // 刷新下拉里的「草稿·未发布」标记与按钮状态
 }
 /** 一键指派：操作确认 → 提交选中/筛选出的待指派场次 → 结果反馈（含失败明细） */
 async function openAutoAssign() {

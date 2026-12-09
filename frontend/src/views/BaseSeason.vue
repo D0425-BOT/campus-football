@@ -5,17 +5,7 @@
     <el-tabs v-model="active" type="border-card">
       <el-tab-pane label="赛季管理" name="d08_season"><CrudTable :key="active + '-' + refreshKey" v-bind="S.d08_season" table="d08_season" @saved="onSaved" /></el-tab-pane>
       <el-tab-pane label="赛事配置" name="d10_event">
-        <PageTip text="新建赛事默认是草稿，学院端看不到。点「发布赛事」后才会开放报名，并自动通知各队主教练。" />
-        <div class="publish-bar" v-if="draftEvents.length" style="margin-bottom:12px">
-          <el-alert type="info" :closable="false" show-icon title="待发布赛事">
-            <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px">
-              <el-tag v-for="e in draftEvents" :key="e.id" type="warning" size="small">
-                {{ e.event_name }}（{{ e.event_no }}）
-                <el-button link type="primary" size="small" @click="publishEvent(e)">发布</el-button>
-              </el-tag>
-            </div>
-          </el-alert>
-        </div>
+        <PageTip text="这里只做赛事建档与参数配置。新建赛事默认是草稿，学院端看不到；建档后请到「编排与赛程发布」页点「发布赛事（开放报名）」，才会开放报名并通知各院主教练。" />
         <CrudTable :key="active + '-' + refreshKey" v-bind="S.d10_event" table="d10_event" @saved="onSaved" />
       </el-tab-pane>
       <el-tab-pane label="学院维护" name="d04_college"><CrudTable v-bind="S.d04_college" table="d04_college" /></el-tab-pane>
@@ -37,11 +27,9 @@
 </template>
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { ElMessage, ElMessageBox } from 'element-plus'
 import CrudTable from '../components/CrudTable.vue'
 import PageTip from '../components/PageTip.vue'
 import { TABLE_SCHEMAS as S } from '../utils/schemas'
-import { can } from '../utils/perm'
 import request from '../api/request'
 const active = ref('d08_season')
 const refreshKey = ref(0)
@@ -49,30 +37,12 @@ const refreshKey = ref(0)
 const seasons = ref([])
 const teamSeason = ref(null)
 const teamFilter = computed(() => teamSeason.value ? { season_id: teamSeason.value } : {})
-// 待发布赛事（学校端配置页可见全部，含草稿）
-const draftEvents = ref([])
-async function loadDrafts() {
-  try {
-    const d = await request.get('/data/d10_event', { params: { size: 200 }, silent: true })
-    draftEvents.value = (d?.rows || []).filter(e => Number(e.publish_status) !== 1)
-  } catch (e) { draftEvents.value = [] }
-}
-async function publishEvent(e) {
-  try {
-    await ElMessageBox.confirm(`确认发布「${e.event_name}」？发布后各队主教练将收到报名待办。`, '发布赛事', { type: 'warning' })
-  } catch { return }
-  const r = await request.post('/m03/event/publish', { event_id: e.id })
-  ElMessage.success(r?.tip || '赛事已发布')
-  loadDrafts()
-  refreshKey.value++
-}
 onMounted(async () => {
   try {
     const d = await request.get('/data/d08_season', { params: { size: 200 }, silent: true })
     seasons.value = d?.rows || []
   } catch (e) { seasons.value = [] }
-  if (can('event.publish')) loadDrafts()
 })
 // 赛季状态变更后联动赛事状态，重建两个标签页的表格以刷新显示
-function onSaved() { refreshKey.value++; if (can('event.publish')) loadDrafts() }
+function onSaved() { refreshKey.value++ }
 </script>

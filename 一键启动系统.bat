@@ -107,6 +107,14 @@ if exist "%CD%\db\migrations\V10__event_flow_scope_and_cleanup.sql" (
   )
   echo       本队隔离与赛事删除联动已检查
 )
+if exist "%CD%\db\migrations\V11__message_backfill_fix.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V11__message_backfill_fix.sql" >"%TEMP%\cf_v11_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 赛事通知回填修复迁移失败，详情见 %TEMP%\cf_v11_migrate.log
+    goto ERR_DB
+  )
+  echo       赛事通知回填修复已检查
+)
 
 echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1

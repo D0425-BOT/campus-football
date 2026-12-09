@@ -316,8 +316,14 @@ public interface FlowMapper {
             + "JOIN d15_schedule s ON s.id = a.match_id WHERE s.event_id = #{eventId}")
     int countEventVerdicts(@Param("eventId") long eventId);
 
+    /**
+     * 赛事是否有公示归档（有则只能撤销发布，不能物理删除）。
+     * 公示表 d22_publicity 是「赛季级」数据（publish_scope 形如「全校」，根本不含赛事名），
+     * 旧实现用 p.publish_scope LIKE e.event_name 判断，实测恒为 0 → 有公示的赛事仍可物理删除。
+     * 回归公示模型本身：只要该赛事所属赛季存在公示记录，就认为该赛事已进入公示阶段。
+     */
     @Select("SELECT COUNT(*) FROM d22_publicity p JOIN d10_event e ON e.season_id = p.season_id "
-            + "WHERE e.id = #{eventId} AND (p.publish_scope IS NULL OR p.publish_scope LIKE CONCAT('%', e.event_name, '%'))")
+            + "WHERE e.id = #{eventId}")
     int countEventPublicity(@Param("eventId") long eventId);
 
     /** 撤销发布 / 删除某个赛事时，清掉该赛事的两级待办（7=学院转发，8=教练报名） */

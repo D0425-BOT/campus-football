@@ -628,9 +628,9 @@ JOIN `d01_account` a ON a.default_role = 2 AND a.org_id > 0 AND a.account_status
 LEFT JOIN `d38_todo` t ON t.biz_type = 7 AND t.biz_id = e.id AND t.receiver_id = a.id
 WHERE e.publish_status = 1 AND e.status = 1 AND t.id IS NULL;
 
-INSERT INTO `d37_message` (`msg_no`, `sender_id`, `receiver_id`, `msg_type`, `title`, `content`, `read_status`, `send_time`)
-SELECT CONCAT('EVTM', e.id, '-', a.id), 1, a.id, 1,
-       CONCAT('赛事开放报名：', e.event_name),
+INSERT INTO `d37_message` (`msg_no`, `sender_id`, `receiver_id`, `msg_type`, `biz_type`, `biz_id`, `title`, `content`, `read_status`, `send_time`)
+SELECT CONCAT('EVTM', e.id, '-', a.id), 1, a.id, 1, 7, e.id,
+       CONCAT('赛事待转发：', e.event_name),
        CONCAT('「', e.event_name, '」已由学校发布，请转发给本院主教练并组织报名。报名截止：',
               IFNULL(DATE_FORMAT(e.reg_deadline, '%Y-%m-%d %H:%i:%s'), '未设置')),
        0, NOW()

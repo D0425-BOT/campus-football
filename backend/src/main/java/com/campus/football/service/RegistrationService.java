@@ -28,6 +28,11 @@ public class RegistrationService {
     public List<Map<String, Object>> qualifications() {
         // 学校端看全部；学院端看本院；学生端看本人；教练端只看本人执教队伍的申报球员。
         // 关键：collegeScope()/userScope() 对 COACH 都返回 0 哨兵，不能据此放行全量。
+        // 更关键：教练若未绑定执教队伍，teamScope() 也是 0，SQL 里的「#{teamId}=0 OR ...」
+        // 会放行全量（实测返回全部 37 条）。这里必须在进入 SQL 前拦下，直接返回空列表，
+        // 绝不能把 0 哨兵透传下去——与 eligiblePlayers/myCoachTeam 的拒绝口径保持一致。
+        if (AuthContext.is("COACH") && AuthContext.teamScope() <= 0)
+            return Collections.emptyList();
         return flow.qualificationDetail(AuthContext.collegeScope(),
                                         AuthContext.userScope(),
                                         AuthContext.teamScope());
@@ -129,6 +134,10 @@ public class RegistrationService {
 
     public List<Map<String, Object>> registrations() {
         // 教练端按 teamScope() 只看本队；学院端按本院；学校端全量。
+        // 同 qualifications()：教练未绑队伍时 teamScope()=0 会被 SQL 当成「不过滤」，
+        // 导致报送记录全量泄露，必须在进入 SQL 前拦下。
+        if (AuthContext.is("COACH") && AuthContext.teamScope() <= 0)
+            return Collections.emptyList();
         return flow.registrationDetail(AuthContext.collegeScope(), AuthContext.teamScope());
     }
     public List<Map<String, Object>> roster(long teamId, long eventId) { return biz.rosterDetail(teamId, eventId); }
@@ -811,20 +820,31 @@ public class RegistrationService {
         return r;
     }
 
-    /** 找某学院的管理员账号：优先 org_id 命中的，退化到 user_name 含「负责人」的 */
+    /**
+     * 找某学院的管理员账号作为「待转发」待办接收人。
+     * 选人优先级：① 本院名字含「负责人 / 管理员」的 → ② 本院第一个启用的 → ③ 全局名字含「负责人」的。
+     * 旧实现先按 org_id 取第一个就直接 return，后面的「负责人优先」循环永远走不到（死代码），
+     * 多管理员学院会随机发给第一个，这里理顺为明确优先级，保证发给真正的学院负责人。
+     */
     private long findCollegeAdmin(long collegeId) {
         Map<String, Object> cond = new LinkedHashMap<>();
         cond.put("default_role", 2);
-        cond.put("org_id", collegeId);
         cond.put("account_status", 1);
         List<Map<String, Object>> admins = crud.list("d01_account", cond, null,
-                Collections.emptyList(), "id", 20, 0);
-        if (!admins.isEmpty()) return lng(admins.get(0).get("id"), 0);
+                Collections.emptyList(), "id", 200, 0);
+        long firstOfCollege = 0, anyLeader = 0;
         for (Map<String, Object> a : admins) {
-            if (String.valueOf(a.getOrDefault("user_name", "")).contains("负责人"))
-                return lng(a.get("id"), 0);
+            long id = lng(a.get("id"), 0);
+            long org = lng(a.get("org_id"), 0);
+            String name = String.valueOf(a.getOrDefault("user_name", ""));
+            boolean leader = name.contains("负责人") || name.contains("管理员");
+            if (org == collegeId) {
+                if (leader) return id;              // ① 本院负责人/管理员
+                if (firstOfCollege == 0) firstOfCollege = id;  // ② 本院第一个
+            }
+            if (anyLeader == 0 && leader) anyLeader = id;      // ③ 全局负责人兜底
         }
-        return 0;
+        return firstOfCollege > 0 ? firstOfCollege : anyLeader;
     }
 
     /** 学院名称，仅供提示文案使用 */

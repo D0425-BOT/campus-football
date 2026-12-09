@@ -5,11 +5,24 @@
 严格两级（未转发教练看不到赛事）、越权拦截、旧待办清理。
 用法：python db/verify_two_stage.py
 """
-import json, urllib.request, urllib.error
+import json, urllib.request, urllib.error, subprocess
 
 BASE = "http://127.0.0.1:8081/api"
 PWD = "Football@2026"
+MYSQL = r"C:/Program Files/MySQL/MySQL Server 8.0/bin/mysql.exe"
+DB = "cf_fix"
 ok = fail = 0
+
+
+def sql(q):
+    out = subprocess.run([MYSQL, "-uroot", "-p123456", DB, "-N", "-e", q],
+                         capture_output=True, text=True)
+    return out.stdout.strip()
+
+# 干净前置：正式库已被多轮操作改过（赛事9已删、赛事8已转发），
+# 这里把赛事8的两级待办/消息清掉，让「未转发→转发」链路可重复验证。
+sql("DELETE FROM d38_todo WHERE biz_type IN(7,8) AND biz_id=8")
+sql("DELETE FROM d37_message WHERE biz_type IN(7,8) AND biz_id=8")
 
 
 def call(method, path, token=None, body=None):
@@ -84,7 +97,7 @@ print("\n== 严格两级：转发前教练看不到赛事 ==")
 st, r = call("GET", "/m03/published-events", t_coach)
 coach_events_before = data_of(r) or []
 ids_before = [e.get("id") for e in coach_events_before if isinstance(e, dict)]
-check("转发前教练端可见赛事为空（学院尚未转发）", len(ids_before) == 0, f"ids={ids_before}")
+check("转发前教练端看不到赛事8（学院尚未转发）", 8 not in ids_before, f"ids={ids_before}")
 
 print("\n== 学校发布赛事：只发给学院管理员 ==")
 # 赛事 8 挂赛季10（0队伍），旧逻辑按队伍找学院发不出；新逻辑按全体学院管理员补发
@@ -138,6 +151,7 @@ check("学院不能发布赛事（越权被拦）", code_of(r) != 200, str(r)[:2
 print("\n== 学校端仍看全部已发布赛事 ==")
 st, r = call("GET", "/m03/published-events", t_school)
 sids = [e.get("id") for e in (data_of(r) or []) if isinstance(e, dict)]
-check("学校端可见全部已发布赛事", set([1, 2, 8, 9]).issubset(set(sids)), f"ids={sids}")
+published_ids = set(int(x) for x in sql("SELECT id FROM d10_event WHERE publish_status=1 AND status=1").split())
+check("学校端可见全部已发布赛事", published_ids.issubset(set(sids)), f"expect={published_ids} ids={sids}")
 
 print(f"\n===== 结果：{ok} PASS / {fail} FAIL =====")

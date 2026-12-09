@@ -66,13 +66,15 @@ PREPARE st FROM @s; EXECUTE st; DEALLOCATE PREPARE st;
 UPDATE `d37_message` m
 JOIN `d10_event` e ON m.title LIKE CONCAT('%', e.event_name, '%')
 SET m.biz_type = 7, m.biz_id = e.id
+-- 注意：标题实际用全角冒号「：」，旧版这里写半角「:」导致回填全落空；
+-- 统一改用宽松前缀匹配（全角/半角通吃），并由 V11 迁移再兜底一次。
 WHERE m.biz_id IS NULL
-  AND (m.title LIKE '赛事待转发:%' OR m.title LIKE '赛事开放报名:%');
+  AND (m.title LIKE '赛事待转发%' OR m.title LIKE '赛事开放报名%');
 
 UPDATE `d37_message` m
 JOIN `d10_event` e ON m.title LIKE CONCAT('%', e.event_name, '%')
 SET m.biz_type = 8, m.biz_id = e.id
-WHERE m.biz_id IS NULL AND m.title LIKE '赛事报名:%';
+WHERE m.biz_id IS NULL AND m.title LIKE '赛事报名%';
 
 -- 3) 修复历史脏数据：赛事已不存在但待办/消息仍挂着的两级通知
 DELETE t FROM `d38_todo` t

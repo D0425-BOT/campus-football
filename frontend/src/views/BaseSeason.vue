@@ -5,7 +5,6 @@
     <el-tabs v-model="active" type="border-card">
       <el-tab-pane label="赛季管理" name="d08_season"><CrudTable :key="active + '-' + refreshKey" v-bind="S.d08_season" table="d08_season" @saved="onSaved" /></el-tab-pane>
       <el-tab-pane label="赛事配置" name="d10_event">
-        <PageTip text="这里只做赛事建档与参数配置。新建赛事默认是草稿，学院端看不到；建档后请到「编排与赛程发布」页点「发布赛事（开放报名）」，才会开放报名并通知各院主教练。" />
         <CrudTable :key="active + '-' + refreshKey" v-bind="S.d10_event" table="d10_event" @saved="onSaved" />
       </el-tab-pane>
       <el-tab-pane label="学院维护" name="d04_college"><CrudTable v-bind="S.d04_college" table="d04_college" /></el-tab-pane>
@@ -28,7 +27,6 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import CrudTable from '../components/CrudTable.vue'
-import PageTip from '../components/PageTip.vue'
 import { TABLE_SCHEMAS as S } from '../utils/schemas'
 import request from '../api/request'
 const active = ref('d08_season')

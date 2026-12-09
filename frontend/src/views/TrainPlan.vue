@@ -2,9 +2,9 @@
 <div class="page">
   <div class="card">
     <el-tabs v-model="tab" type="border-card">
-      <el-tab-pane label="训练计划" name="plan"><CrudTable v-bind="S.d28_training_plan" table="d28_training_plan" :filters="teamFilter" /></el-tab-pane>
+      <el-tab-pane label="训练计划" name="plan" lazy><CrudTable v-bind="S.d28_training_plan" table="d28_training_plan" :filters="teamFilter" /></el-tab-pane>
 
-      <el-tab-pane label="出场阵容" name="lineup">
+      <el-tab-pane label="出场阵容" name="lineup" lazy>
         <PageTip text="提交条件：11–20 人、首发不超过 11、均来自报名名单且无人停赛。" />
         <div class="toolbar" v-if="is('COACH')">
           <el-select v-model="lineupMatch" placeholder="选择本队比赛" style="width:320px" filterable>
@@ -17,7 +17,7 @@
         <CrudTable v-bind="S.d32_lineup" table="d32_lineup" :filters="lineupFilter" />
       </el-tab-pane>
 
-      <el-tab-pane label="请假审批" name="leave">
+      <el-tab-pane label="请假审批" name="leave" lazy>
         <el-table :data="leaves" border stripe size="small" max-height="360">
           <el-table-column prop="user_name" label="学生" width="140" />
           <el-table-column prop="plan_id" label="训练计划" width="100" />
@@ -35,7 +35,7 @@
         <p v-if="!leaves.length" class="muted" style="margin-top:8px">暂无待审批的请假申请。</p>
       </el-tab-pane>
 
-      <el-tab-pane label="出勤汇总" name="att">
+      <el-tab-pane label="出勤汇总" name="att" lazy>
         <div class="toolbar" v-if="can('att.recalc')">
           <el-input v-model="month" placeholder="统计月份，如 2026-03" style="width:220px" />
           <el-button type="primary" @click="recalc">从打卡重新汇总</el-button>
@@ -43,9 +43,10 @@
         <CrudTable v-bind="S.d31_attendance" table="d31_attendance" :filters="teamFilter" :readonly="is('COACH')" ref="attTable" />
       </el-tab-pane>
 
-      <el-tab-pane label="伤病跟踪" name="injury"><CrudTable v-bind="S.d33_injury" table="d33_injury" :filters="teamFilter" /></el-tab-pane>
-      <el-tab-pane label="训练评价" name="eval"><CrudTable v-bind="S.d34_training_eval" table="d34_training_eval" :filters="teamFilter" /></el-tab-pane>
-      <el-tab-pane label="战术复盘" name="review"><CrudTable v-bind="S.d35_review" table="d35_review" :filters="teamFilter" /></el-tab-pane>
+      <el-tab-pane label="伤病跟踪" name="injury" lazy><CrudTable v-bind="S.d33_injury" table="d33_injury" :filters="teamFilter" /></el-tab-pane>
+      <!-- d34_training_eval 没有 team_id，后端按 coach_id 隔离；不能传 teamFilter，否则报「非法字段: team_id」 -->
+      <el-tab-pane label="训练评价" name="eval" lazy><CrudTable v-bind="S.d34_training_eval" table="d34_training_eval" /></el-tab-pane>
+      <el-tab-pane label="战术复盘" name="review" lazy><CrudTable v-bind="S.d35_review" table="d35_review" :filters="teamFilter" /></el-tab-pane>
     </el-tabs>
   </div>
 </div>

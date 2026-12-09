@@ -127,6 +127,7 @@ EXTRA = {
         "`school_review_status` TINYINT NOT NULL DEFAULT 0 COMMENT '【基线v2】学校端复核 0待审 1通过 2退回（两级资格审核）'",
         "`school_review_by` BIGINT NULL COMMENT '【补充】复核人'",
         "`school_review_time` DATETIME NULL COMMENT '【补充】复核时间'",
+        "`team_id` BIGINT NULL COMMENT '【补充】申报队伍，教练端按本队隔离'",
     ],
     12: [
         "`roster_count` INT NOT NULL DEFAULT 0 COMMENT '【基线v2】名单人数，须落在 11–20 区间'",
@@ -214,6 +215,8 @@ EXTRA = {
     ],
     37: [
         "`send_time` DATETIME NULL COMMENT '【补充】发送时间'",
+        "`biz_type` TINYINT NULL COMMENT '【补充】业务类型：7待学院转发 8待教练报名'",
+        "`biz_id` BIGINT NULL COMMENT '【补充】业务对象编号，赛事发布时为 event_id'",
     ],
     38: [
         "`finish_time` DATETIME NULL COMMENT '【补充】办结时间'",

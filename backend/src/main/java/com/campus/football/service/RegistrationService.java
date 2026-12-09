@@ -26,9 +26,11 @@ public class RegistrationService {
     }
 
     public List<Map<String, Object>> qualifications() {
-        // 学院端只看本院、学生端只看本人，学校端看全部（需求 1-3 数据范围）
-        return flow.qualificationDetail(com.campus.football.util.AuthContext.collegeScope(),
-                                        com.campus.football.util.AuthContext.userScope());
+        // 学校端看全部；学院端看本院；学生端看本人；教练端只看本人执教队伍的申报球员。
+        // 关键：collegeScope()/userScope() 对 COACH 都返回 0 哨兵，不能据此放行全量。
+        return flow.qualificationDetail(AuthContext.collegeScope(),
+                                        AuthContext.userScope(),
+                                        AuthContext.teamScope());
     }
     /**
      * 报名页「我的参赛资格」状态汇总。
@@ -126,7 +128,8 @@ public class RegistrationService {
     }
 
     public List<Map<String, Object>> registrations() {
-        return flow.registrationDetail(com.campus.football.util.AuthContext.collegeScope());
+        // 教练端按 teamScope() 只看本队；学院端按本院；学校端全量。
+        return flow.registrationDetail(AuthContext.collegeScope(), AuthContext.teamScope());
     }
     public List<Map<String, Object>> roster(long teamId, long eventId) { return biz.rosterDetail(teamId, eventId); }
 
@@ -157,14 +160,22 @@ public class RegistrationService {
                 Collections.emptyList(), "id", 500, 0);
 
         // 资格状态按「当前赛事赛季优先、历史赛季回退」判定。
-        // 旧实现只查 season_id = 当前赛事赛季：新赛季赛事下所有历史申请都查不到，
-        // 于是明明两级已通过的学生也被一律标成「未提交资格申请」，与资格审核列表相互矛盾。
+        // 教练端是重灾区：过去这里把全部资格记录读进内存，再按学院学生出下拉，
+        // 于是同院别的队伍、甚至别的学院的审核状态都会出现在下拉文案里。
+        // 现在教练端只读本队申报资格；被别的队申报过的学生只回一个通用提示，不回传审核细节。
+        long coachTeam = AuthContext.is("COACH") ? myCoachTeam() : 0L;
         List<Map<String, Object>> allQuals = crud.list("d11_qualification", new LinkedHashMap<>(), null,
                 Collections.emptyList(), "id desc", 2000, 0);
         Map<Long, Map<String, Object>> currentByUser = new HashMap<>(), latestByUser = new HashMap<>();
+        Set<Long> otherTeamUsers = new HashSet<>();
         for (Map<String, Object> q : allQuals) {
             long uid = lng(q.get("user_id"), 0);
             if (uid <= 0) continue;
+            long qTeam = lng(q.get("team_id"), 0);
+            if (coachTeam > 0) {
+                if (qTeam > 0 && qTeam != coachTeam) { otherTeamUsers.add(uid); continue; }
+                if (qTeam == 0) continue; // 历史回填不到队伍的，教练端不展示其审核状态
+            }
             latestByUser.putIfAbsent(uid, q);
             if (lng(q.get("season_id"), 0) == seasonId) currentByUser.putIfAbsent(uid, q);
         }
@@ -186,17 +197,22 @@ public class RegistrationService {
             row.put("account_no", a.get("account_no"));
             row.put("user_name", a.get("user_name"));
             row.put("org_id", a.get("org_id"));
-            Map<String, Object> q = currentByUser.get(uid);
             String qualStatus;
-            if (q != null) {
-                qualStatus = qualText(q) + "（本赛季）";
+            if (coachTeam > 0 && otherTeamUsers.contains(uid)) {
+                qualStatus = "已被其他队伍申报";
             } else {
-                Map<String, Object> old = latestByUser.get(uid);
-                if (old == null) qualStatus = "未提交资格申请";
-                else qualStatus = qualText(old) + "（此前赛季，本赛季需重新申请）";
+                Map<String, Object> q = currentByUser.get(uid);
+                if (q != null) {
+                    qualStatus = qualText(q) + "（本赛季）";
+                } else {
+                    Map<String, Object> old = latestByUser.get(uid);
+                    if (old == null) qualStatus = "未提交资格申请";
+                    else qualStatus = qualText(old) + "（此前赛季，本赛季需重新申请）";
+                }
             }
             row.put("qual_status", qualStatus);
             row.put("used", used.contains(uid));
+            row.put("other_team", coachTeam > 0 && otherTeamUsers.contains(uid) ? 1 : 0);
             res.add(row);
         }
         return res;
@@ -243,9 +259,12 @@ public class RegistrationService {
             seasonId = s > 0 ? s : currentSeasonId();
         }
         long userId;
+        long qualTeamId = 0;   // 教练代报名时写入申报队伍，供教练端按本队隔离
         if (AuthContext.is("COACH")) {
             // 教练代报名：必须明确指定要代办的学生，且该学生属于本人执教队伍所属学院。
             // 教练本人账号不作为申请人——避免把自己（教练角色）写成参赛球员。
+            qualTeamId = myCoachTeam();
+            if (qualTeamId <= 0) throw new BizException("代报名被拦下：当前教练账号没有绑定执教队伍");
             userId = lng(body.get("user_id"), 0);
             if (userId <= 0) throw new BizException("代报名被拦下：请选择要代办资格申请的学生");
             long teamId = lng(body.get("team_id"), myCoachTeam());
@@ -299,6 +318,7 @@ public class RegistrationService {
             Map<String, Object> patch = new LinkedHashMap<>();
             patch.put("apply_no", NoGen.of("Q"));
             patch.put("season_id", seasonId);      // 归一到当前赛事赛季
+            if (qualTeamId > 0) patch.put("team_id", qualTeamId); // 教练退回重报时纠正为本队
             patch.put("college_id", collegeId);     // 顺带纠正历史申请里写错 / 串院的学院归属
             patch.put("physical_ok", physicalOk);
             patch.put("insurance_ok", insuranceOk);
@@ -313,6 +333,7 @@ public class RegistrationService {
         Map<String, Object> d = new LinkedHashMap<>();
         d.put("apply_no", NoGen.of("Q"));
         d.put("season_id", seasonId);
+        if (qualTeamId > 0) d.put("team_id", qualTeamId);
         d.put("user_id", userId);
         d.put("college_id", collegeId);
         d.put("physical_ok", physicalOk);
@@ -634,6 +655,8 @@ public class RegistrationService {
                 msg.put("sender_id", AuthContext.userId());
                 msg.put("receiver_id", adminId);
                 msg.put("msg_type", 1);
+                msg.put("biz_type", 7);
+                msg.put("biz_id", eventId);
                 msg.put("title", "赛事待转发：" + eventName);
                 msg.put("content", "「" + eventName + "」已由学校发布，请转发给本院主教练（"
                         + e.getValue() + "）组织报名。报名截止：" + deadline);
@@ -647,6 +670,28 @@ public class RegistrationService {
                 ? "赛事已是发布状态，本次向学院补发 " + sent + " 条待转发通知"
                 : "赛事已发布，已通知 " + sent + " 个学院，请各学院转发给本院主教练");
         res.put("notified", sent);
+        return res;
+    }
+
+    /**
+     * 撤销赛事发布：把赛事打回草稿，并清掉该赛事的两级待办与关联消息。
+     * 与「删除某个赛事」共用同一套清理口径，但撤销发布保留赛事及历史业务数据，适合已经开赛/归档的情况。
+     */
+    @Transactional
+    public Map<String, Object> cancelPublish(long eventId) {
+        Perm.require("event.publish");
+        Map<String, Object> ev = crud.get("d10_event", eventId);
+        if (ev == null) throw new BizException("撤销发布被拦下：赛事 #" + eventId + " 不存在");
+        if (intOf(ev.get("publish_status"), 0) != 1)
+            throw new BizException("撤销发布被拦下：该赛事尚未发布，无需撤销");
+        Map<String, Object> patch = new LinkedHashMap<>();
+        patch.put("publish_status", 0);
+        Map<String, Object> res = crud.update("d10_event", eventId, patch);
+        int todos = flow.deleteEventFlowTodos(eventId);
+        int msgs = flow.deleteEventFlowMessages(eventId);
+        res.put("cleared_todos", todos);
+        res.put("cleared_messages", msgs);
+        res.put("tip", "赛事已撤销发布，学院端转发和教练端报名待办已清除（" + todos + " 条）");
         return res;
     }
 
@@ -737,6 +782,8 @@ public class RegistrationService {
         msg.put("sender_id", AuthContext.userId());
         msg.put("receiver_id", coachId);
         msg.put("msg_type", 1);
+        msg.put("biz_type", 8);
+        msg.put("biz_id", eventId);
         msg.put("title", "赛事报名：" + eventName);
         msg.put("content", "学院已向你转发「" + eventName + "」，请为本院队伍办理球员资格申请与名单报送。"
                 + "报名截止：" + deadline);

@@ -308,10 +308,10 @@ async function openApply() {
   if (!eventId.value) { ElMessage.warning('请先选择已发布的赛事'); return }
   applySelected.value = []
   await loadPlayers()
-  // 标记已通过/待审的球员不可勾选（qual_status 含「资格已通过」或「资格待审」）
+  // 已通过/待审、以及已被别的队伍申报的球员都不可勾选，避免教练看到别队审核细节或重复申报
   applyCandidates.value = (players.value || []).map(p => ({
     ...p,
-    qual_passed: /资格已通过|资格待审/.test(p.qual_status || '')
+    qual_passed: /资格已通过|资格待审|已被其他队伍申报/.test(p.qual_status || '')
   }))
   applyDlg.value = true
 }

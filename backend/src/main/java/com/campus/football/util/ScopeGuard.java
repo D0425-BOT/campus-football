@@ -53,6 +53,11 @@ public final class ScopeGuard {
         return AuthContext.is("COLLEGE") && COLLEGE_TABLES.contains(table);
     }
 
+    /** 教练读队伍档案时只允许本队；d05_team 主键就是队伍编号，没有 team_id 列，需单独处理 */
+    private static boolean coachTeamRecordGuarded(String table) {
+        return AuthContext.is("COACH") && "d05_team".equals(table);
+    }
+
     private static long myCoach() {
         Long id = AuthContext.userId();
         if (id == null || id <= 0)
@@ -91,8 +96,17 @@ public final class ScopeGuard {
         boolean coach = coachGuarded(table);
         boolean student = studentGuarded(table);
         boolean college = collegeGuarded(table);
-        if (!coach && !student && !college) return cond;
+        boolean coachTeamRecord = coachTeamRecordGuarded(table);
+        if (!coach && !student && !college && !coachTeamRecord) return cond;
         Map<String, Object> out = cond == null ? new LinkedHashMap<>() : new LinkedHashMap<>(cond);
+        if (coachTeamRecord) {
+            long mine = coachTeam();
+            Object given = out.get("id");
+            boolean other = given != null && !String.valueOf(given).isBlank()
+                    && !String.valueOf(mine).equals(String.valueOf(given).trim());
+            out.put("id", other ? -1L : mine);
+            return out;
+        }
         if (coach && COACH_OWN_TABLES.contains(table)) {
             out.put("coach_id", myCoach());
             return out;
@@ -111,6 +125,8 @@ public final class ScopeGuard {
 
     /** 新增：忽略前端传来的归属列，强制写成登录端本人 / 本队 / 本院 */
     public static Map<String, Object> forceCreate(String table, Map<String, Object> data) {
+        if (coachTeamRecordGuarded(table))
+            throw new BizException("越权操作被拦截：教练端不能新建队伍档案，请联系学院管理员建档");
         if (COACH_OWN_TABLES.contains(table) && AuthContext.is("COACH")) data.put("coach_id", myCoach());
         else if (COACH_TEAM_TABLES.contains(table) && AuthContext.is("COACH")) data.put("team_id", coachTeam());
         if (studentGuarded(table)) data.put("user_id", myUser());
@@ -123,8 +139,16 @@ public final class ScopeGuard {
         boolean coach = coachGuarded(table);
         boolean student = studentGuarded(table);
         boolean college = collegeGuarded(table);
-        if (!coach && !student && !college) return;
+        boolean coachTeamRecord = coachTeamRecordGuarded(table);
+        if (!coach && !student && !college && !coachTeamRecord) return;
         if (row == null) throw new BizException("记录不存在或已被删除");
+        if (coachTeamRecord) {
+            Object owner = row.get("id");
+            long mine = coachTeam();
+            if (!(owner instanceof Number) || ((Number) owner).longValue() != mine)
+                throw new BizException("越权操作被拦截：教练只能查看 / 维护本人执教队伍的档案");
+            return;
+        }
         if (coach) {
             if (COACH_OWN_TABLES.contains(table)) {
                 Object owner = row.get("coach_id");

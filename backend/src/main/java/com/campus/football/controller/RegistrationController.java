@@ -23,6 +23,12 @@ public class RegistrationController {
         return Result.ok(service.publishEvent(num(body.get("event_id"))));
     }
 
+    /** 学校端撤销赛事发布：清掉该赛事对应的学院转发/教练报名待办 */
+    @PostMapping("/event/cancel-publish")
+    public Result<?> cancelPublish(@RequestBody Map<String, Object> body) {
+        return Result.ok(service.cancelPublish(num(body.get("event_id"))));
+    }
+
     /** 学院端「赛事报名转发」列表：已发布赛事 + 本院是否已转发 */
     @GetMapping("/forwardable-events")
     public Result<?> forwardableEvents() { return Result.ok(service.forwardableEvents()); }

@@ -10,6 +10,9 @@
       <el-button v-if="can('event.publish')" type="warning" :disabled="!eventDraft" @click="publishEvent">
         {{ eventDraft ? '发布赛事（开放报名）' : '赛事已开放报名' }}
       </el-button>
+      <el-button v-if="can('event.publish') && !eventDraft" type="danger" plain @click="cancelPublishEvent">
+        撤销发布
+      </el-button>
       <el-date-picker v-model="startDate" type="date" value-format="YYYY-MM-DD" placeholder="起始日期" style="width:170px"/>
       <el-button v-if="can('sch.draw')" type="primary" @click="draw">一键抽签编排</el-button>
       <el-button v-if="can('sch.publish')" type="success" :disabled="!draftCount" @click="publish">发布赛程（校验冲突）</el-button>
@@ -322,6 +325,20 @@ async function publishEvent() {
   const r = await request.post('/m03/event/publish', { event_id: eventId.value })
   ElMessage.success(r?.tip || '赛事已发布，已通知各学院')
   await loadEvents() // 刷新下拉里的「草稿·未发布」标记与按钮状态
+}
+/** 撤销赛事发布：学院转发与教练报名待办会一并清除，赛事和历史业务数据保留 */
+async function cancelPublishEvent() {
+  const cur = events.value.find(e => e.id === eventId.value)
+  try {
+    await ElMessageBox.confirm(
+      `确认撤销「${cur?.event_name || '该赛事'}」的发布？撤销后学院端转发待办和教练端报名待办会立即消失，赛事本身及已有报名/赛程数据保留。`,
+      '撤销赛事发布',
+      { type: 'warning' }
+    )
+  } catch { return }
+  const r = await request.post('/m03/event/cancel-publish', { event_id: eventId.value })
+  ElMessage.success(r?.tip || '赛事已撤销发布')
+  await loadEvents()
 }
 /** 一键指派：操作确认 → 提交选中/筛选出的待指派场次 → 结果反馈（含失败明细） */
 async function openAutoAssign() {

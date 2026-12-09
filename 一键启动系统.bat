@@ -99,6 +99,14 @@ if exist "%CD%\db\migrations\V9__two_stage_event_publish.sql" (
   )
   echo       两级赛事发布已检查（学校→学院→主教练）
 )
+if exist "%CD%\db\migrations\V10__event_flow_scope_and_cleanup.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V10__event_flow_scope_and_cleanup.sql" >"%TEMP%\cf_v10_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 本队隔离与赛事删除联动迁移失败，详情见 %TEMP%\cf_v10_migrate.log
+    goto ERR_DB
+  )
+  echo       本队隔离与赛事删除联动已检查
+)
 
 echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1

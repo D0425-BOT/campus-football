@@ -2,6 +2,7 @@ package com.campus.football.service;
 
 import com.campus.football.common.BizException;
 import com.campus.football.mapper.CrudMapper;
+import com.campus.football.mapper.FlowMapper;
 import com.campus.football.util.AuthContext;
 import com.campus.football.util.Dict;
 import com.campus.football.util.ScopeGuard;
@@ -20,8 +21,9 @@ import java.util.regex.Pattern;
 public class CrudService {
     private final CrudMapper mapper;
     private final SeasonLifecycleService seasonLifecycle;
-    public CrudService(CrudMapper mapper, SeasonLifecycleService seasonLifecycle) {
-        this.mapper = mapper; this.seasonLifecycle = seasonLifecycle;
+    private final FlowMapper flow;
+    public CrudService(CrudMapper mapper, SeasonLifecycleService seasonLifecycle, FlowMapper flow) {
+        this.mapper = mapper; this.seasonLifecycle = seasonLifecycle; this.flow = flow;
     }
 
     /** 每张表允许按关键字模糊搜索的列（白名单） */
@@ -374,6 +376,11 @@ public class CrudService {
         Map<String, Object> oldRow = mapper.get(table, id);
         ScopeGuard.assertOwned(table, oldRow);
         ScopeGuard.assertNotSubmitted(table, oldRow);
+        // 删除「某个赛事」必须同时撤掉两级发布通知，否则学院端/教练端还挂着已删赛事的转发待办。
+        if ("d10_event".equals(table)) {
+            assertEventDeletable(id);
+            cleanupEventFlow(id);
+        }
         // 文档 3.4.1.2(10)：公告发布后不可删除，只能撤回并注明原因。
         if ("d39_notice".equals(table)) {
             Map<String, Object> notice = mapper.get(table, id);
@@ -413,6 +420,24 @@ public class CrudService {
             return;
         }
         throw new BizException("不支持的删除方式：" + mode);
+    }
+
+    /** 赛事已有归档凭证时不能物理删除；学校端应到编排页「撤销发布」 */
+    private void assertEventDeletable(long eventId) {
+        if (flow.countEventScores(eventId) > 0)
+            throw new BizException("删除被拦下：该赛事已有成绩归档，不能物理删除；请到「编排与赛程发布」撤销发布");
+        if (flow.countEventRecordSheets(eventId) > 0)
+            throw new BizException("删除被拦下：该赛事已有记录单归档，不能物理删除；请到「编排与赛程发布」撤销发布");
+        if (flow.countEventVerdicts(eventId) > 0)
+            throw new BizException("删除被拦下：该赛事已有裁定归档，不能物理删除；请到「编排与赛程发布」撤销发布");
+        if (flow.countEventPublicity(eventId) > 0)
+            throw new BizException("删除被拦下：该赛事已有公示归档，不能物理删除；请到「编排与赛程发布」撤销发布");
+    }
+
+    /** 删除赛事时同步清掉两级待办与系统消息；事务回滚保证删除失败时通知不会被误清。 */
+    private void cleanupEventFlow(long eventId) {
+        flow.deleteEventFlowTodos(eventId);
+        flow.deleteEventFlowMessages(eventId);
     }
 
     /** 删除前引用体检：列出每一张引用表、外键列、行数，并判断两种安全删除方式是否可用。 */

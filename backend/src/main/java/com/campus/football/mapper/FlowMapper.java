@@ -26,7 +26,8 @@ public interface FlowMapper {
 
     /**
      * 资格申请列表。数据范围（需求 1-3 / Must have「数据权限」）：
-     * collegeId > 0 时只看该学院（学院端），userId > 0 时只看本人（学生端），都为 0 表示学校端看全部。
+     * collegeId > 0 时只看该学院（学院端），userId > 0 时只看本人（学生端），
+     * teamId > 0 时只看该队（教练端）；三者都为 0 表示学校端看全部。
      */
     @Select("SELECT q.*, a.user_name AS student_name, a.org_id AS account_org_id, "
             + "COALESCE(a.org_id, q.college_id) AS real_college_id, "
@@ -35,17 +36,22 @@ public interface FlowMapper {
             + "LEFT JOIN d04_college c ON c.id = COALESCE(a.org_id, q.college_id) "
             + "LEFT JOIN d08_season s ON s.id = q.season_id "
             + "WHERE (#{collegeId} = 0 OR COALESCE(a.org_id, q.college_id) = #{collegeId}) "
-            + "AND (#{userId} = 0 OR q.user_id = #{userId}) ORDER BY q.id DESC")
-    List<Map<String, Object>> qualificationDetail(@Param("collegeId") long collegeId, @Param("userId") long userId);
+            + "AND (#{userId} = 0 OR q.user_id = #{userId}) "
+            + "AND (#{teamId} = 0 OR q.team_id = #{teamId}) ORDER BY q.id DESC")
+    List<Map<String, Object>> qualificationDetail(@Param("collegeId") long collegeId,
+                                                  @Param("userId") long userId,
+                                                  @Param("teamId") long teamId);
 
     // ---------- 报名与名单 ----------
-    /** 名单报送列表：学院端只看本院队伍，学校端看全部 */
+    /** 名单报送列表：学院端只看本院队伍，教练端只看本人执教队伍，学校端看全部 */
     @Select("SELECT r.*, t.team_name, e.event_name, c.college_name "
             + "FROM d12_registration r LEFT JOIN d05_team t ON t.id = r.team_id "
             + "LEFT JOIN d10_event e ON e.id = r.event_id "
             + "LEFT JOIN d04_college c ON c.id = t.college_id "
-            + "WHERE (#{collegeId} = 0 OR t.college_id = #{collegeId}) ORDER BY r.id DESC")
-    List<Map<String, Object>> registrationDetail(@Param("collegeId") long collegeId);
+            + "WHERE (#{collegeId} = 0 OR t.college_id = #{collegeId}) "
+            + "AND (#{teamId} = 0 OR t.id = #{teamId}) ORDER BY r.id DESC")
+    List<Map<String, Object>> registrationDetail(@Param("collegeId") long collegeId,
+                                                  @Param("teamId") long teamId);
 
     @Update("UPDATE d12_registration SET approve_status = #{status}, school_review_status = #{status}, "
             + "locked = #{locked}, update_time = NOW() WHERE id = #{id}")
@@ -293,8 +299,32 @@ public interface FlowMapper {
             + "update_time = NOW() WHERE match_id = #{matchId} AND score_status IN ('已确认','已公示')")
     int rollbackScore(@Param("matchId") long matchId);
 
-    // ---------- 待办 ----------
+    // ---------- 待办 / 赛事发布通知清理 ----------
     @Update("UPDATE d38_todo SET todo_status = 1, finish_time = NOW(), update_time = NOW() "
             + "WHERE biz_type = #{bizType} AND biz_id = #{bizId} AND todo_status = 0")
     int finishTodo(@Param("bizType") int bizType, @Param("bizId") long bizId);
+
+    /** 删除赛事前的归档体检：这些记录存在时只能撤销发布，不能物理删除赛事 */
+    @Select("SELECT COUNT(*) FROM d21_score WHERE event_id = #{eventId}")
+    int countEventScores(@Param("eventId") long eventId);
+
+    @Select("SELECT COUNT(*) FROM d23_record_sheet r JOIN d15_schedule s ON s.id = r.match_id "
+            + "WHERE s.event_id = #{eventId}")
+    int countEventRecordSheets(@Param("eventId") long eventId);
+
+    @Select("SELECT COUNT(*) FROM d25_verdict v JOIN d24_appeal a ON a.id = v.appeal_id "
+            + "JOIN d15_schedule s ON s.id = a.match_id WHERE s.event_id = #{eventId}")
+    int countEventVerdicts(@Param("eventId") long eventId);
+
+    @Select("SELECT COUNT(*) FROM d22_publicity p JOIN d10_event e ON e.season_id = p.season_id "
+            + "WHERE e.id = #{eventId} AND (p.publish_scope IS NULL OR p.publish_scope LIKE CONCAT('%', e.event_name, '%'))")
+    int countEventPublicity(@Param("eventId") long eventId);
+
+    /** 撤销发布 / 删除某个赛事时，清掉该赛事的两级待办（7=学院转发，8=教练报名） */
+    @Delete("DELETE FROM d38_todo WHERE biz_type IN (7, 8) AND biz_id = #{eventId}")
+    int deleteEventFlowTodos(@Param("eventId") long eventId);
+
+    /** 同步清掉该赛事生成的两级系统消息 */
+    @Delete("DELETE FROM d37_message WHERE biz_type IN (7, 8) AND biz_id = #{eventId}")
+    int deleteEventFlowMessages(@Param("eventId") long eventId);
 }

@@ -23,8 +23,9 @@ public class MatchOpsService {
     private final MatchOpsMapper ops;
     private final CrudService crud;
     private final BizMapper biz;
-    public MatchOpsService(MatchOpsMapper ops, CrudService crud, BizMapper biz) {
-        this.ops = ops; this.crud = crud; this.biz = biz;
+    private final RuleService rule;
+    public MatchOpsService(MatchOpsMapper ops, CrudService crud, BizMapper biz, RuleService rule) {
+        this.ops = ops; this.crud = crud; this.biz = biz; this.rule = rule;
     }
 
     /** 合法的事件类型：进球类与流程类写 d18；红黄牌仍走 d19（触发停赛结算） */
@@ -123,6 +124,38 @@ public class MatchOpsService {
         if (!conflicts.isEmpty())
             throw new BizException("开赛被拦下：有 " + conflicts.size()
                     + " 名停赛球员仍在出场名单中，须先替换；停赛未执行完毕的球员不得上场");
+        // 按赛事赛制核对裁判：不仅看总人数，还要看角色构成（十一人制 1主裁+2助理，五人制 1主裁）。
+        // 只数人数会放进「3 名助理、0 名主裁」这种开不了赛的脏数据。
+        long eventId = evId == null ? 0L : ((Number) evId).longValue();
+        Map<String, Object> ev = crud.get("d10_event", eventId);
+        int eventType = ev == null ? 0 : ((Number) ev.getOrDefault("event_type", 0)).intValue();
+        int required = rule.refereesRequired(
+                ev == null ? 0L : ((Number) ev.getOrDefault("season_id", 0)).longValue(), eventType);
+        List<Integer> rolePlan = rule.refereeRoles(eventType);
+        Map<String, Object> refCond = new LinkedHashMap<>();
+        refCond.put("match_id", matchId);
+        long assignedRefs = crud.count("d16_referee_assign", refCond, null, Collections.emptyList());
+        if (required > 0 && assignedRefs < required)
+            throw new BizException("开赛被拦下：本场按赛制应派 " + required + " 名裁判，当前只有 "
+                    + assignedRefs + " 名，请先配齐裁判再开赛");
+        if (required > 0 && !rolePlan.isEmpty()) {
+            Map<Integer, Integer> have = new HashMap<>();
+            for (Map<String, Object> a : crud.list("d16_referee_assign", refCond, null,
+                    Collections.emptyList(), "id asc", 200, 0)) {
+                int r = a.get("role_type") == null ? 0 : ((Number) a.get("role_type")).intValue();
+                have.merge(r, 1, Integer::sum);
+            }
+            Map<Integer, Integer> plan = new HashMap<>();
+            for (Integer r : rolePlan) plan.merge(r, 1, Integer::sum);
+            List<String> lack = new ArrayList<>();
+            for (Map.Entry<Integer, Integer> e : plan.entrySet()) {
+                int gap = e.getValue() - have.getOrDefault(e.getKey(), 0);
+                if (gap > 0) lack.add(roleName(e.getKey()) + " " + gap + " 名");
+            }
+            if (!lack.isEmpty())
+                throw new BizException("开赛被拦下：本场裁判人数够但角色不齐，缺 "
+                        + String.join("、", lack) + "，请先调整指派再开赛");
+        }
         if (ops.setMatchStatus(matchId, 2, 1) == 0)
             throw new BizException("开赛失败：比赛状态已被他人更新，请刷新后重试");
         Map<String, Object> res = new LinkedHashMap<>();
@@ -477,5 +510,9 @@ public class MatchOpsService {
         int n = ops.applyChange(id, myRefereeId(), reason.trim());
         if (n == 0) throw new BizException("变更申请失败：任务不存在或不属于当前裁判");
         return Map.of("id", id, "tip", "变更申请已提交，待学校端改派后生效");
+    }
+
+    private static String roleName(int r) {
+        return r == 1 ? "主裁" : r == 2 ? "助理裁判" : r == 3 ? "第四官员" : ("角色" + r);
     }
 }

@@ -19,6 +19,7 @@
       <span v-if="can('sch.publish') && !draftCount && rows.length" class="muted">已全部发布</span>
       <el-button @click="refreshAll">刷新</el-button>
     </div>
+    <p class="muted" style="margin:6px 0 0">抽签会跳过已经排过的对阵，只给新加入的队伍补排；新生成的场次是草稿，确认无误后再点「发布赛程」。</p>
   </div>
 
   <div class="card" v-if="can('sch.draw')">
@@ -64,6 +65,7 @@
       <el-form-item label="开赛时间"><el-input v-model="check.match_time" style="width:200px" placeholder="2026-03-07 14:00:00" /></el-form-item>
       <el-form-item><el-button @click="doCheck">校验</el-button></el-form-item>
     </el-form>
+    <p class="muted" style="margin:2px 0 8px">选好场地和对阵后：已在赛程表里的场次会直接带入该场时间；新对阵则填入从起始日期算起的最早可用时间。也可以手动修改。</p>
     <div v-if="checked" :class="errors.length ? 'rule-tip' : 'ok-tip'">
       <b v-if="!errors.length">✓ 检查通过，可以编排</b>
       <div v-else><b>✗ 发现 {{ errors.length }} 条冲突，编排会被拦下：</b>
@@ -102,8 +104,8 @@
       <span class="muted">共 {{ pendingRows.length }} 场｜待指派 {{ pendingOnly.length }} 场｜已选 {{ selectedMatches.length }} 场</span>
     </div>
     <p class="muted" style="margin:4px 0 10px">
-      按当前赛季规则自动分配「主裁」：同日两场间隔 ≥ 90 分钟，本批次内按「当日 → 累计」优先指派最空闲的裁判并兼顾历史负载；
-      已有主裁的场次自动跳过，指派后状态为「待确认」、确认截止 24 小时，并写入批次号便于追溯。
+      按赛制配足裁判：十一人制每场 3 人（1 主裁 + 2 助理裁判），五人制每场 1 人（主裁）。当前赛事每场应派
+      <b>{{ requiredRefs }}</b> 人；已有裁判的场次只补缺口，不在同场重复指派。同日两场间隔 ≥ 90 分钟，按负载优先选最空闲的裁判。
     </p>
     <el-table ref="pendingTable" :data="filteredPending" border stripe size="small" max-height="330"
               row-key="match_id" @selection-change="onSelectionChange" empty-text="当前筛选条件下没有赛程">
@@ -114,6 +116,9 @@
       </el-table-column>
       <el-table-column prop="match_time" label="开赛时间" width="180" />
       <el-table-column prop="venue_name" label="场地" width="130" />
+      <el-table-column label="裁判" width="90">
+        <template #default="{row}">{{ row.assigned_count || 0 }}/{{ row.required_count || requiredRefs }}</template>
+      </el-table-column>
       <el-table-column prop="round_no" label="轮次" width="70" />
       <el-table-column label="指派状态" width="160">
         <template #default="{row}">
@@ -159,12 +164,17 @@
           <el-select v-model="assignForm.match_id" placeholder="选择比赛" style="width:300px">
             <el-option v-for="m in rows" :key="m.id" :label="m.match_no + ' ' + m.home_name + ' vs ' + m.away_name" :value="m.id" />
           </el-select>
-          <el-select v-model="assignForm.referee_id" placeholder="选择裁判" style="width:170px">
+          <el-select v-model="assignForm.referee_id" placeholder="选择裁判" style="width:140px">
             <el-option v-for="r in referees" :key="r.id" :label="r.referee_no" :value="r.id" />
+          </el-select>
+          <el-select v-model="assignForm.role_type" placeholder="执裁角色" style="width:130px">
+            <el-option v-for="r in manualRoles" :key="r.value" :label="r.label" :value="r.value" />
           </el-select>
           <el-button type="primary" :loading="assigning" @click="doAssign">指派</el-button>
         </div>
-        <p class="muted" style="margin-top:6px">仅用于个别场次补派；同一比赛同一角色已指派时会被拦下，需先撤销原指派或走改派流程。</p>
+        <p class="muted" style="margin-top:6px">
+          本赛事每场应派 {{ requiredRefs }} 名裁判。仅用于个别场次补派；人数已满、同一裁判已在本场或同日连执时会被拦下，需先走改派流程。
+        </p>
       </el-collapse-item>
     </el-collapse>
   </div>
@@ -182,7 +192,7 @@
         <span>批次 <code>{{ assignResult.batch }}</code></span>
       </div>
       <p class="muted" style="margin:6px 0 10px">
-        赛事「{{ assignResult.event_name }}」｜角色 {{ assignResult.rule?.role }}｜同日连执 ≥ {{ assignResult.rule?.gap_minutes }} 分钟
+        赛事「{{ assignResult.event_name }}」｜{{ assignResult.rule?.role }}（每场 {{ assignResult.rule?.required }} 人）｜同日连执 ≥ {{ assignResult.rule?.gap_minutes }} 分钟
         ｜同日上限 {{ assignResult.rule?.daily_limit }}｜确认截止 {{ assignResult.rule?.confirm_hours }} 小时。
         批次号已写入每条指派记录，可按批次追溯。
       </p>
@@ -191,12 +201,14 @@
         <el-table-column prop="match_time" label="开赛时间" width="175" />
         <el-table-column label="结果" width="90">
           <template #default="{row}">
-            <el-tag size="small" :type="row.status === 'assigned' ? 'success' : row.status === 'skipped' ? 'info' : 'danger'">
-              {{ row.status === 'assigned' ? '已指派' : row.status === 'skipped' ? '跳过' : '失败' }}
+            <el-tag size="small" :type="row.status === 'assigned' ? 'success' : row.status === 'skipped' ? 'info' : row.status === 'partial' ? 'warning' : 'danger'">
+              {{ row.status === 'assigned' ? '已指派' : row.status === 'skipped' ? '跳过' : row.status === 'partial' ? '部分完成' : '失败' }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column prop="referee_no" label="裁判" width="105" />
+        <el-table-column label="裁判" min-width="140">
+          <template #default="{row}">{{ row.referee_no || '—' }}</template>
+        </el-table-column>
         <el-table-column label="说明" min-width="210">
           <template #default="{row}">
             <span :class="row.status === 'failed' ? 'bad' : ''">{{ row.reason || (row.status === 'assigned' ? '指派成功，状态待确认' : '—') }}</span>
@@ -211,7 +223,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api/request'
 import { can, is } from '../utils/perm'
@@ -252,6 +264,13 @@ const eventDraft = computed(() => {
   const cur = events.value.find(e => e.id === eventId.value)
   return cur ? Number(cur.publish_status) !== 1 : false
 })
+// 当前赛事赛制决定每场应派裁判人数与可选执裁角色
+const currentEvent = computed(() => events.value.find(e => e.id === eventId.value) || null)
+const eventType = computed(() => Number(currentEvent.value?.event_type || 0))
+const requiredRefs = computed(() => eventType.value === 1 ? 3 : eventType.value === 2 ? 1 : '—')
+const manualRoles = computed(() => eventType.value === 2
+  ? [{ value: 1, label: '主裁' }]
+  : [{ value: 1, label: '主裁' }, { value: 2, label: '助理裁判' }])
 
 async function loadEvents() {
   const d = await request.get('/data/d10_event', { params: { size: 200 } })
@@ -270,6 +289,7 @@ function onEventChange() {
   const cur = events.value.find(e => e.id === eventId.value)
   seasonId.value = cur?.season_id ?? null
   selectedMatches.value = []; pendingTable.value?.clearSelection(); assignResult.value = null
+  assignForm.role_type = 1
   load(); loadGroups()
 }
 
@@ -307,6 +327,26 @@ async function load() {
       pendingRows.value.some(p2 => p2.match_id === x.match_id && p2.pending))
   } finally { loading.value = false }
 }
+/** 选好场地/对阵后，按页面起始日期自动填入最早可用开赛时间 */
+async function suggestMatchTime() {
+  if (!check.venue_id || !check.home_team_id || !check.away_team_id) return
+  if (check.home_team_id === check.away_team_id) return
+  try {
+    const r = await request.post('/m04/suggest-time', {
+      event_id: eventId.value,
+      venue_id: check.venue_id,
+      home_team_id: check.home_team_id,
+      away_team_id: check.away_team_id,
+      start_date: startDate.value
+    })
+    if (r?.match_time) {
+      check.match_time = r.match_time
+      check.self_id = Number(r.match_id || 0)   // 已有场次：校验时排除自身，否则新场次传 0
+      checked.value = false
+    }
+  } catch (e) { /* 推荐失败不覆盖用户手填时间 */ }
+}
+watch(() => [check.venue_id, check.home_team_id, check.away_team_id, startDate.value], suggestMatchTime)
 async function doCheck() { errors.value = await request.post('/m04/validate', { ...check }) || []; checked.value = true }
 async function draw() {
   const r = await request.post('/m04/draw', { event_id: eventId.value, season_id: seasonId.value, start_date: startDate.value })
@@ -351,10 +391,10 @@ async function openAutoAssign() {
   try {
     await ElMessageBox.confirm(
       `<div style="line-height:1.7">
-        <p>将对 <b>${targets.length}</b> 场待指派比赛自动分配「主裁」${skippedInScope ? `（另有 ${skippedInScope} 场已指派，将自动跳过）` : ''}。</p>
-        <p>分配依据：同日两场间隔 ≥ 90 分钟；本批次内优先指派场次最少的裁判（兼顾历史负载），同日场次上限等参数按当前赛季规则读取。</p>
+        <p>将对 <b>${targets.length}</b> 场待补派比赛按赛制配足裁判：每场应派 <b>${requiredRefs.value}</b> 人${skippedInScope ? `（另有 ${skippedInScope} 场无需补派，将自动跳过）` : ''}。</p>
+        <p>十一人制配 1 主裁 + 2 助理裁判，五人制配 1 主裁；同场不重复指派同一人，同日两场间隔 ≥ 90 分钟，按负载优先选最空闲的裁判。</p>
         <p>指派后状态为「待确认」、确认截止 24 小时，并同步生成裁判待办；本批共用一个批次号，写入每条指派记录以便追溯。</p>
-        <p style="color:#b45309">已有主裁的场次不会被覆盖；如需换人请走改派流程。确认继续？</p>
+        <p style="color:#b45309">已配足的场次不会重复指派；如需换人请走改派流程。确认继续？</p>
       </div>`,
       '确认一键指派',
       { dangerouslyUseHTMLString: true, confirmButtonText: '确认并指派', cancelButtonText: '取消', type: 'warning' }
@@ -368,7 +408,7 @@ async function openAutoAssign() {
     })
     assignResult.value = r
     resultDialog.value = true
-    if (r.failed > 0) ElMessage.warning(`一键指派完成，但有 ${r.failed} 场失败，请查看结果明细`)
+    if (r.failed > 0) ElMessage.warning(`一键指派完成，但有 ${r.failed} 人次失败，请查看结果明细`)
     else ElMessage.success(r.msg || '一键指派完成')
     selectedMatches.value = []
     pendingTable.value?.clearSelection()

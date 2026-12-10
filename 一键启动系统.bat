@@ -115,6 +115,22 @@ if exist "%CD%\db\migrations\V11__message_backfill_fix.sql" (
   )
   echo       赛事通知回填修复已检查
 )
+if exist "%CD%\db\migrations\V12__referee_count_by_event_type.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V12__referee_count_by_event_type.sql" >"%TEMP%\cf_v12_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 裁判人数规则迁移失败，详情见 %TEMP%\cf_v12_migrate.log
+    goto ERR_DB
+  )
+  echo       按赛制派裁判人数规则已检查
+)
+if exist "%CD%\db\migrations\V13__coach002_scope_fix.sql" (
+  "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\migrations\V13__coach002_scope_fix.sql" >"%TEMP%\cf_v13_migrate.log" 2>&1
+  if errorlevel 1 (
+    echo       [错误] 教练账号绑定修复迁移失败，详情见 %TEMP%\cf_v13_migrate.log
+    goto ERR_DB
+  )
+  echo       教练账号绑定已检查
+)
 
 echo [4/7] 导入整赛季演示数据（可重复执行，不会覆盖已有数据）...
 "%MYSQL_CMD%" -uroot -p%MYSQL_PASSWORD% campus_football --default-character-set=utf8mb4 < "%CD%\db\sample_data.sql" >nul 2>&1

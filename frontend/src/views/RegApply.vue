@@ -50,9 +50,27 @@
 
   <div class="card">
     <h3>资格审核（两级）</h3>
-    <el-table :data="quals" border stripe size="small" max-height="330">
+    <div class="toolbar">
+      <el-select v-model="qualFilter.seasonId" style="width:180px" placeholder="全部赛季" @change="loadQuals">
+        <el-option label="全部赛季" :value="0" />
+        <el-option v-for="s in seasons" :key="s.id" :label="s.season_name" :value="Number(s.id)" />
+      </el-select>
+      <el-select v-model="qualFilter.collegeId" style="width:180px" placeholder="全部学院" @change="loadQuals">
+        <el-option label="全部学院" :value="0" />
+        <el-option v-for="c in colleges" :key="c.id" :label="c.college_name" :value="Number(c.id)" />
+      </el-select>
+      <template v-if="can('qual.schoolReview')">
+        <el-button type="success" :disabled="!qualSelected.length" @click="batchReview(1)">批量通过</el-button>
+        <el-button type="warning" :disabled="!qualSelected.length" @click="batchReview(2)">批量退回</el-button>
+        <span class="muted">已选 {{ qualSelected.length }} 条</span>
+      </template>
+    </div>
+    <el-table :data="quals" border stripe size="small" max-height="330" ref="qualTableRef"
+              @selection-change="v => qualSelected = v">
+      <el-table-column v-if="can('qual.schoolReview')" type="selection" width="45" />
       <el-table-column prop="apply_no" label="申请编号" width="150" />
       <el-table-column prop="student_name" label="学生" width="140" />
+      <el-table-column prop="season_name" label="赛季" width="150" />
       <el-table-column prop="college_name" label="学院" width="160" />
       <el-table-column prop="review_status" label="学院初审" width="120">
         <template #default="{row}"><el-tag size="small" :type="stTag(row.review_status)">{{ stTxt(row.review_status) }}</el-tag></template>
@@ -176,14 +194,16 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '../api/request'
 import { can, is, roleName } from '../utils/perm'
 import { useAuthStore } from '../store/auth'
 
 const auth = useAuthStore()
 const quals = ref([]), regs = ref([]), roster = ref([]), teams = ref([])
-const seasons = ref([]), events = ref([]), players = ref([])
+const seasons = ref([]), colleges = ref([]), events = ref([]), players = ref([])
+const qualFilter = reactive({ seasonId: 0, collegeId: 0 })
+const qualSelected = ref([]), qualTableRef = ref()
 const forwardRows = ref([])
 const qualStatus = ref(null)
 const qualAlertType = computed(() => {
@@ -217,12 +237,14 @@ const rosterLocked = computed(() => {
 
 async function loadMeta() {
   // 赛季动态加载；赛事只取「已发布」的（学校端配置页才看得到草稿）
-  const [sd, ed] = await Promise.all([
+  const [sd, ed, cd] = await Promise.all([
     request.get('/data/d08_season', { params: { size: 200 } }),
-    request.get('/m03/published-events')
+    request.get('/m03/published-events'),
+    request.get('/data/d04_college', { params: { size: 100 }, silent: true }).catch(() => ({ rows: [] }))
   ])
   seasons.value = (sd?.rows || []).filter(s => Number(s.status) === 1)
   if (!seasons.value.length) seasons.value = sd?.rows || []
+  colleges.value = cd?.rows || []
   events.value = Array.isArray(ed) ? ed : (ed?.rows || [])
   // 教练端队伍锁定为本队（scope_id），不显示其它队伍下拉
   if (is('COACH') && auth.user?.scope_id) teamId.value = Number(auth.user.scope_id)
@@ -260,14 +282,23 @@ async function onEventChange() {
   if (is('STUDENT')) await loadQualStatus()
   await loadRoster()
 }
+async function loadQuals() {
+  const q = await request.get('/m03/qualifications', {
+    params: { seasonId: qualFilter.seasonId || 0, collegeId: qualFilter.collegeId || 0 }
+  })
+  quals.value = q || []
+  qualSelected.value = []
+  qualTableRef.value?.clearSelection?.()
+}
 async function loadAll() {
   await loadMeta()
   await loadForwardable()
-  const [q, r, t] = await Promise.all([
-    request.get('/m03/qualifications'), request.get('/m03/registrations'),
+  const [r, t] = await Promise.all([
+    request.get('/m03/registrations'),
     request.get('/data/d05_team', { params: { size: 100 } })
   ])
-  quals.value = q || []; regs.value = r || []; teams.value = t?.rows || []
+  regs.value = r || []; teams.value = t?.rows || []
+  await loadQuals()
   if (is('STUDENT')) await loadQualStatus()
   await loadRoster()
 }
@@ -289,6 +320,31 @@ async function review(row, stage, status) {
   await request.post('/m03/qualification/' + (stage === 'college' ? 'college-review' : 'school-review'),
                      { id: row.id, status })
   ElMessage.success('审核完成'); loadAll()
+}
+async function batchReview(status) {
+  const rows = qualSelected.value || []
+  if (!rows.length) { ElMessage.warning('请先勾选要复核的申请'); return }
+  const skipped = rows.filter(r => Number(r.review_status) !== 1 || Number(r.school_review_status) !== 0).length
+  const action = status === 1 ? '通过' : '退回'
+  try {
+    await ElMessageBox.confirm(
+      `将对选中的 ${rows.length} 条资格申请批量${action}。`
+      + (skipped ? `其中 ${skipped} 条因未初审或已复核会被自动跳过。` : '')
+      + '确认继续？',
+      `批量${action}资格申请`,
+      { type: 'warning', confirmButtonText: `确认${action}`, cancelButtonText: '取消' }
+    )
+  } catch (e) { return }
+  try {
+    const r = await request.post('/m03/qualification/school-review-batch', {
+      ids: rows.map(x => x.id), status
+    })
+    if (Number(r?.skipped || 0) + Number(r?.failed || 0) > 0)
+      ElMessage.warning(r?.msg || '批量复核完成，部分记录已跳过')
+    else
+      ElMessage.success(r?.msg || `批量${action}完成`)
+    await loadAll()
+  } catch (e) { /* 接口异常已由请求层统一提示 */ }
 }
 async function submitReg() {
   if (registrationClosed.value) { ElMessage.warning('报名已截止，不能再报送名单'); return }

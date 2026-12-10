@@ -25,13 +25,20 @@ public class ScoreService {
     }
 
     public List<Map<String, Object>> matches(long eventId) {
-        return flow.matchFlowDetail(eventId, AuthContext.collegeScope());
+        // 教练未绑定执教队伍时，teamScope()=0 是「不过滤」哨兵，SQL 会放行全量比赛；
+        // 必须在传参前拦下，绝不能把 0 透传下去（与 qualifications/scores 口径一致）。
+        long teamId = AuthContext.teamScope();
+        if (AuthContext.is("COACH") && teamId <= 0) return Collections.emptyList();
+        return flow.matchFlowDetail(eventId, AuthContext.collegeScope(), teamId);
     }
     public List<Map<String, Object>> scores(long eventId) {
         // 数据范围：学院限本院、教练限本队、学生限本人所在队伍（需求 Must have）
+        // 同样要拦教练未绑队：teamId=0 哨兵会让 scoreDetail 返回全部成绩。
+        long teamId = AuthContext.teamScope();
+        if (AuthContext.is("COACH") && teamId <= 0) return Collections.emptyList();
         return biz.scoreDetail(eventId,
                 com.campus.football.util.AuthContext.collegeScope(),
-                com.campus.football.util.AuthContext.teamScope(),
+                teamId,
                 com.campus.football.util.AuthContext.userScope());
     }
     public List<String> states() { return STATES; }

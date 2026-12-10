@@ -39,8 +39,12 @@ public class RegistrationController {
         return Result.ok(service.forwardEvent(num(body.get("event_id"))));
     }
 
+    /** 资格审核列表：赛季 / 学院为可选过滤条件，0 表示全部 */
     @GetMapping("/qualifications")
-    public Result<?> qualifications() { return Result.ok(service.qualifications()); }
+    public Result<?> qualifications(@RequestParam(defaultValue = "0") long seasonId,
+                                    @RequestParam(defaultValue = "0") long collegeId) {
+        return Result.ok(service.qualifications(seasonId, collegeId));
+    }
 
     /** 报名页本人资格状态汇总：按赛事赛季判定，并带出历史赛季结果 */
     @GetMapping("/qualification-status")
@@ -66,6 +70,13 @@ public class RegistrationController {
         Perm.require("qual.schoolReview");
         service.schoolReview(num(body.get("id")), numInt(body.get("status")));
         return Result.ok();
+    }
+
+    /** 学校批量复核：勾选后一次处理，未初审 / 已复核的自动跳过 */
+    @PostMapping("/qualification/school-review-batch")
+    public Result<?> schoolReviewBatch(@RequestBody Map<String, Object> body) {
+        Perm.require("qual.schoolReview");
+        return Result.ok(service.schoolReviewBatch(ids(body.get("ids")), numInt(body.get("status"))));
     }
 
     @GetMapping("/registrations")
@@ -104,4 +115,14 @@ public class RegistrationController {
 
     private static long num(Object o) { try { return Long.parseLong(String.valueOf(o)); } catch (Exception e) { return 0; } }
     private static int numInt(Object o) { try { return Integer.parseInt(String.valueOf(o)); } catch (Exception e) { return 0; } }
+
+    /** 批量入参兼容数组和逗号分隔字符串 */
+    private static Collection<?> ids(Object o) {
+        if (o instanceof Collection) return (Collection<?>) o;
+        if (o == null) return Collections.emptyList();
+        List<String> list = new ArrayList<>();
+        for (String s : String.valueOf(o).split("[,，\\s]+"))
+            if (!s.isEmpty()) list.add(s);
+        return list;
+    }
 }

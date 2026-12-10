@@ -25,7 +25,13 @@ public class RegistrationService {
         this.crud = crud; this.flow = flow; this.biz = biz; this.rule = rule;
     }
 
-    public List<Map<String, Object>> qualifications() {
+    public List<Map<String, Object>> qualifications() { return qualifications(0, 0); }
+
+    /**
+     * 资格审核列表：赛季 + 学院是页面主动选择的过滤条件（0=全部），与数据范围是两回事。
+     * 过滤条件只能让列表变少，绝不能因为传了别的学院而越过 collegeScope/teamScope。
+     */
+    public List<Map<String, Object>> qualifications(long filterSeasonId, long filterCollegeId) {
         // 学校端看全部；学院端看本院；学生端看本人；教练端只看本人执教队伍的申报球员。
         // 关键：collegeScope()/userScope() 对 COACH 都返回 0 哨兵，不能据此放行全量。
         // 更关键：教练若未绑定执教队伍，teamScope() 也是 0，SQL 里的「#{teamId}=0 OR ...」
@@ -35,7 +41,8 @@ public class RegistrationService {
             return Collections.emptyList();
         return flow.qualificationDetail(AuthContext.collegeScope(),
                                         AuthContext.userScope(),
-                                        AuthContext.teamScope());
+                                        AuthContext.teamScope(),
+                                        filterSeasonId, filterCollegeId);
     }
     /**
      * 报名页「我的参赛资格」状态汇总。
@@ -381,6 +388,75 @@ public class RegistrationService {
         int n = flow.schoolReview(id, status, AuthContext.userId() == null ? 1L : AuthContext.userId());
         if (n == 0) throw new BizException("复核失败：该申请已复核过或状态不允许");
         flow.finishTodo(2, id);
+    }
+
+    /**
+     * 学校批量复核：逐条套用与单条复核相同的门槛（学院初审通过、尚未复核），
+     * 跳过条不影响其它条；每条成功都办结对应的学校复核待办。
+     */
+    @Transactional
+    public Map<String, Object> schoolReviewBatch(Collection<?> ids, int status) {
+        if (status != 1 && status != 2) throw new BizException("复核结果只能是通过(1)或退回(2)");
+        Set<Long> unique = new LinkedHashSet<>();
+        for (Object o : ids == null ? Collections.emptyList() : ids) {
+            long id;
+            try { id = Long.parseLong(String.valueOf(o)); } catch (Exception e) { continue; }
+            if (id > 0) unique.add(id);
+        }
+        if (unique.isEmpty()) throw new BizException("请先勾选要复核的资格申请");
+        long by = AuthContext.userId() == null ? 1L : AuthContext.userId();
+        List<Map<String, Object>> items = new ArrayList<>();
+        int success = 0, skipped = 0, failed = 0;
+        for (long id : unique) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("id", id);
+            try {
+                Map<String, Object> q = crud.get("d11_qualification", id);
+                item.put("apply_no", q.get("apply_no"));
+                int first = ((Number) q.getOrDefault("review_status", 0)).intValue();
+                int school = ((Number) q.getOrDefault("school_review_status", 0)).intValue();
+                if (first != 1) {
+                    skipped++;
+                    item.put("status", "skipped");
+                    item.put("reason", "学院初审未通过，跳过");
+                } else if (school != 0) {
+                    skipped++;
+                    item.put("status", "skipped");
+                    item.put("reason", "已经复核过，跳过");
+                } else {
+                    int n = flow.schoolReview(id, status, by);
+                    if (n == 0) {
+                        skipped++;
+                        item.put("status", "skipped");
+                        item.put("reason", "状态已变化，跳过");
+                    } else {
+                        flow.finishTodo(2, id);
+                        success++;
+                        item.put("status", "success");
+                        item.put("reason", "");
+                    }
+                }
+            } catch (BizException e) {
+                failed++;
+                item.put("status", "failed");
+                item.put("reason", e.getMessage());
+            } catch (Exception e) {
+                failed++;
+                item.put("status", "failed");
+                item.put("reason", "复核失败：" + String.valueOf(e.getMessage()).substring(0,
+                        Math.min(80, String.valueOf(e.getMessage()).length())));
+            }
+            items.add(item);
+        }
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("total", unique.size());
+        res.put("success", success);
+        res.put("skipped", skipped);
+        res.put("failed", failed);
+        res.put("items", items);
+        res.put("msg", "批量复核完成：成功 " + success + " 条，跳过 " + skipped
+                + " 条，失败 " + failed + " 条");
+        return res;
     }
 
     /** 学院报送名单：人数必须 11–20，且两级资格已过 */

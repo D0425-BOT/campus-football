@@ -28,6 +28,8 @@ public interface FlowMapper {
      * 资格申请列表。数据范围（需求 1-3 / Must have「数据权限」）：
      * collegeId > 0 时只看该学院（学院端），userId > 0 时只看本人（学生端），
      * teamId > 0 时只看该队（教练端）；三者都为 0 表示学校端看全部。
+     * filterSeasonId / filterCollegeId 是页面主动选择的「想看哪一批」，属于附加过滤，
+     * 只能收窄范围、不能放宽数据权限（两个条件是 AND 关系，0 表示不过滤）。
      */
     @Select("SELECT q.*, a.user_name AS student_name, a.org_id AS account_org_id, "
             + "COALESCE(a.org_id, q.college_id) AS real_college_id, "
@@ -37,10 +39,15 @@ public interface FlowMapper {
             + "LEFT JOIN d08_season s ON s.id = q.season_id "
             + "WHERE (#{collegeId} = 0 OR COALESCE(a.org_id, q.college_id) = #{collegeId}) "
             + "AND (#{userId} = 0 OR q.user_id = #{userId}) "
-            + "AND (#{teamId} = 0 OR q.team_id = #{teamId}) ORDER BY q.id DESC")
+            + "AND (#{teamId} = 0 OR q.team_id = #{teamId}) "
+            + "AND (#{filterSeasonId} = 0 OR q.season_id = #{filterSeasonId}) "
+            + "AND (#{filterCollegeId} = 0 OR COALESCE(a.org_id, q.college_id) = #{filterCollegeId}) "
+            + "ORDER BY q.id DESC")
     List<Map<String, Object>> qualificationDetail(@Param("collegeId") long collegeId,
                                                   @Param("userId") long userId,
-                                                  @Param("teamId") long teamId);
+                                                  @Param("teamId") long teamId,
+                                                  @Param("filterSeasonId") long filterSeasonId,
+                                                  @Param("filterCollegeId") long filterCollegeId);
 
     // ---------- 报名与名单 ----------
     /** 名单报送列表：学院端只看本院队伍，教练端只看本人执教队伍，学校端看全部 */
@@ -111,10 +118,12 @@ public interface FlowMapper {
 
     /** 一键指派工作台：某赛事全部赛程 + 主裁指派现状（每场最多一条主裁记录） */
     @Select("SELECT s.id AS match_id, s.event_id, s.match_no, s.match_time, s.publish_status, s.round_no, "
+            + "e.event_type, (SELECT COUNT(*) FROM d16_referee_assign x WHERE x.match_id = s.id) AS assigned_count, "
             + "ht.team_name AS home_name, at.team_name AS away_name, v.venue_name, "
             + "ra.id AS assign_id, ra.assign_status, ra.assign_time, ra.confirm_deadline, ra.change_reason, "
             + "r.referee_no AS main_referee_no, a.user_name AS main_referee_name "
             + "FROM d15_schedule s "
+            + "LEFT JOIN d10_event e ON e.id = s.event_id "
             + "LEFT JOIN d05_team ht ON ht.id = s.home_team_id "
             + "LEFT JOIN d05_team at ON at.id = s.away_team_id "
             + "LEFT JOIN d06_venue v ON v.id = s.venue_id "
@@ -124,6 +133,10 @@ public interface FlowMapper {
             + "LEFT JOIN d01_account a ON a.id = r.user_id "
             + "WHERE (#{eventId} = 0 OR s.event_id = #{eventId}) ORDER BY s.match_time, s.id")
     List<Map<String, Object>> assignPending(@Param("eventId") long eventId);
+
+    /** 某场已指派的裁判与角色，用于按赛制补齐缺失角色、避免同场重复裁判 */
+    @Select("SELECT referee_id, role_type FROM d16_referee_assign WHERE match_id = #{matchId} ORDER BY id")
+    List<Map<String, Object>> assignRolesOf(@Param("matchId") long matchId);
 
     /** 裁判负载：按「裁判 + 比赛日期」统计已指派场次，用于负载均衡与同日上限校验 */
     @Select("SELECT ra.referee_id AS referee_id, DATE(s.match_time) AS day_no, COUNT(*) AS cnt "
@@ -144,8 +157,12 @@ public interface FlowMapper {
             + "LEFT JOIN d05_team at ON at.id = m.away_team_id "
             + "LEFT JOIN d04_college hc ON hc.id = ht.college_id "
             + "LEFT JOIN d04_college ac ON ac.id = at.college_id "
-            + "WHERE (#{eventId} = 0 OR m.event_id = #{eventId}) ORDER BY m.match_time, m.id")
-    List<Map<String, Object>> matchFlowDetail(@Param("eventId") long eventId, @Param("collegeId") long collegeId);
+            + "WHERE (#{eventId} = 0 OR m.event_id = #{eventId}) "
+            + "AND (#{teamId} = 0 OR m.home_team_id = #{teamId} OR m.away_team_id = #{teamId}) "
+            + "ORDER BY m.match_time, m.id")
+    List<Map<String, Object>> matchFlowDetail(@Param("eventId") long eventId,
+                                              @Param("collegeId") long collegeId,
+                                              @Param("teamId") long teamId);
 
     @Select("SELECT s.* FROM d21_score s WHERE s.match_id = #{matchId} LIMIT 1")
     Map<String, Object> scoreByMatch(@Param("matchId") long matchId);

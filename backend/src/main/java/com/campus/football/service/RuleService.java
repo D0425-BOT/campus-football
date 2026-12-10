@@ -3,6 +3,9 @@ package com.campus.football.service;
 import com.campus.football.mapper.BizMapper;
 import org.springframework.stereotype.Service;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import java.util.Map;
 
 /** 业务规则参数统一从 d09_rule 读取（基线 v2），不在代码里写死魔法值。 */
@@ -30,6 +33,24 @@ public class RuleService {
     public int minIntervalHours() { return num(current(), "min_match_interval_hours", 48); }
     /** 裁判同日场次上限已取消，此值恒为 null */
     public Integer refereeDailyLimit() { return null; }
+
+    /** 按赛制返回每场应派裁判人数：1=十一人制 3 人，2=五人制 1 人；未知赛制返回 0 */
+    public int refereesRequired(int eventType) { return refereesRequired(1L, eventType); }
+
+    /** 按指定赛季的规则 + 赛制取应派人数 */
+    public int refereesRequired(long seasonId, int eventType) {
+        if (eventType == 1) return num(current(seasonId), "referees_11side", 3);
+        if (eventType == 2) return num(current(seasonId), "referees_5side", 1);
+        return 0;
+    }
+
+    /** 应派角色顺序：十一人制 1 主裁 + 2 助理；五人制仅 1 主裁 */
+    public List<Integer> refereeRoles(int eventType) {
+        if (eventType == 1) return Arrays.asList(1, 2, 2);
+        if (eventType == 2) return Collections.singletonList(1);
+        return Collections.emptyList();
+    }
+
     public String carryScope()    { return String.valueOf(current().get("card_carry_scope")); }
 
     private static int num(Map<String, Object> m, String k, int def) {

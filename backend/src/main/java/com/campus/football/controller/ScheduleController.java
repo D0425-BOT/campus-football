@@ -46,6 +46,15 @@ public class ScheduleController {
                 str(body.get("match_time")), numInt(body.get("slot_minutes")), num(body.get("self_id"))));
     }
 
+    /** 冲突校验：选好场地和对阵后推荐最早可用开赛时间 */
+    @PostMapping("/suggest-time")
+    public Result<?> suggestTime(@RequestBody Map<String, Object> body) {
+        Perm.require("sch.validate");
+        return Result.ok(service.suggestTime(num(body.get("event_id")), num(body.get("venue_id")),
+                num(body.get("home_team_id")), num(body.get("away_team_id")),
+                str(body.getOrDefault("start_date", "2026-04-01"))));
+    }
+
     @PostMapping("/draw")
     public Result<?> draw(@RequestBody Map<String, Object> body) {
         Perm.require("sch.draw");
